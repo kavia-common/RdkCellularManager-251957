@@ -407,7 +407,8 @@ typedef enum _CellularDeviceProfileSelectionStatus_t
    DEVICE_PROFILE_STATUS_NOT_READY = 1,
    DEVICE_PROFILE_STATUS_CONFIGURING,
    DEVICE_PROFILE_STATUS_READY,
-   DEVICE_PROFILE_STATUS_DELETED
+   DEVICE_PROFILE_STATUS_DELETED,
+   DEVICE_PROFILE_STATUS_CREATED
 
 } CellularDeviceProfileSelectionStatus_t;
 
@@ -519,6 +520,73 @@ cellular_hal_IsModemDevicePresent
 */
 int
 cellular_hal_init
+    (
+        CellularContextInitInputStruct *pstCtxInputStruct
+    );
+
+/* cellular_hal_init_ContextDefaultProfile() function */
+/**
+* @description - Initialise the Cellular HAL Context Default Profile
+*
+* @param[in] pstCtxInputStruct variable is the Input structure to pass to cellular hal initialization function.
+* <pre>
+*       The members of the CellularContextInitInputStruct structure are defined below:
+*       enIPFamilyPreference    -   It is a CellularIpFamilyPref_t enum type value that represents the Ipv4 or Ipv6 or dual stack.
+*                                   The enum CellularIpFamilyPref_t ranges from 1 to 4.
+*                                   The values of enum type CellularIpFamilyPref_t is defined as below:
+*                                       IP_FAMILY_UNKNOWN   = 1
+*                                       IP_FAMILY_IPV4      = 2
+*                                       IP_FAMILY_IPV6      = 3
+*                                       IP_FAMILY_IPV4_IPV6 = 4
+*       stIfInput               -   It is a variable to a structure CellularProfileStruct that represents the interface input. Example: "{APN, UserName, Password}".
+*                                       ProfileID variable is a integer datatype. The possible range of acceptable values is 0 to (2^31)-1.
+*                                       ProfileType variable is from the enumerated datatype CellularProfileType_t
+*                                           Possible values of ProfileType:
+*                                           CELLULAR_PROFILE_TYPE_3GPP    = 0,
+*                                           CELLULAR_PROFILE_TYPE_3GPP2   = 1
+*                                       PDPContextNumber variable is a integer datatype. The possible range of acceptable values is 0 to (2^31)-1.
+*                                       PDPType variable is from the enumerated datatype CellularPDPType_t
+*                                           CELLULAR_PDP_TYPE_IPV4         = 0,
+*                                           CELLULAR_PDP_TYPE_PPP          = 1,
+*                                           CELLULAR_PDP_TYPE_IPV6         = 2,
+*                                           CELLULAR_PDP_TYPE_IPV4_OR_IPV6 = 3
+*                                       PDPAuthentication variable is from the enumerated datatype CellularPDPAuthentication_t
+*                                           CELLULAR_PDP_AUTHENTICATION_NONE    = 0,
+*                                           CELLULAR_PDP_AUTHENTICATION_PAP     = 1,
+*                                           CELLULAR_PDP_AUTHENTICATION_CHAP    = 2,
+*                                       PDPNetworkConfig variable is from the enumerated datatype CellularPDPNetworkConfig_t
+*                                           CELLULAR_PDP_NETWORK_CONFIG_NAS = 1,
+*                                           CELLULAR_PDP_NETWORK_CONFIG_DHCP = 2
+*                                       ProfileName variable is a character array. The buffer size should be atleast 64 bytes long. It is a vendor specific value.
+*                                       APN variable is a character array. The buffer size should be atleast 64 bytes long. It is a vendor specific value.
+*                                       Username variable is a character array. The buffer size should be atleast 256 bytes long. It is a vendor specific value.
+*                                       Password variable is a character array. The buffer size should be atleast 256 bytes long. It is a vendor specific value.
+*                                       Proxy variable is a character array. The buffer size should be atleast 45 bytes long. It is a vendor specific value.
+*                                       ProxyPort variable is a Unsigned integer datatype. The possible range of acceptable values is 0 to 65535. It is a vendor specific value.
+*                                       bIsNoRoaming variable is a Unsigned character datatype. The possible values are TRUE / FALSE.
+*                                       bIsAPNDisabled variable is a Unsigned character datatype. The possible values are TRUE / FALSE.
+*                                       bIsThisDefaultProfile variable is a Unsigned character datatype. The possible values are TRUE / FALSE.
+*       enPreferenceTechnology  -   It is a CellularPrefAccessTechnology_t enum type value that represents the Preference technology like LTE, 3GPP etc.
+*                                   The enum CellularPrefAccessTechnology_t ranges from 1 to 8.
+*                                   The values of CellularPrefAccessTechnology_t enum type is defined as below:
+*                                       PREF_GPRS         = 1
+*                                       PREF_EDGE         = 2
+*                                       PREF_UMTS         = 3
+*                                       PREF_UMTSHSPA     = 4
+*                                       PREF_CDMA2000OneX = 5
+*                                       PREF_CDMA2000HRPD = 6
+*                                       PREF_LTE          = 7
+*                                       PREF_NR           = 8
+* </pre>
+*
+*
+* @return The status of the operation
+* @retval RETURN_OK if successful
+* @retval RETURN_ERR if any error is detected
+*
+*/
+int
+cellular_hal_init_ContextDefaultProfile
     (
         CellularContextInitInputStruct *pstCtxInputStruct
     );

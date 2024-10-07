@@ -42,6 +42,9 @@ extern "C"
 #include "cellularmgr_rbus_events.h"
 extern CellularMGR_rbusSubListSt gRBUSSubListSt;
 #endif
+int Parse_Partners_Defaults_KeyValue(char* key, char* value);
+char *read_file(const char *filename);
+extern cJSON* entry_json;
 }
 
 PBACKEND_MANAGER_OBJECT               g_pBEManager;
@@ -55,6 +58,53 @@ rbusHandle_t gBusHandle = NULL;
 extern CellularAPIMock *g_CellularAPIMock;
 extern rbusMock *g_rbusMock;
 extern SyscfgMock *g_syscfgMock;
+
+// In-file Fopen Mock implementation
+class FopenMock {
+public:
+    MOCK_METHOD(FILE*, fopen_mock, (const char* filename, const char* mode), ());
+};
+
+FopenMock* g_fopenMock = nullptr;
+extern "C" FILE* fopen_mock(const char* filename, const char* mode)
+{
+    if (g_fopenMock) {
+        return g_fopenMock->fopen_mock(filename, mode);
+    }
+    return std::fopen(filename, mode);
+}
+
+class CellularManagerTestFixture_Base : public CellularManagerTestFixture {
+protected:
+    void SetUp() {
+        g_fopenMock = new FopenMock();
+    }
+    void TearDown() {
+        delete g_fopenMock;
+    }
+};
+
+TEST_F (CellularManagerTestFixture_Base, read_file_Test1)
+{
+    char *value = nullptr;
+
+    EXPECT_CALL(*g_fopenMock, fopen_mock(_,_))
+        .Times(1)
+        .WillOnce(Return(nullptr));
+
+    read_file(nullptr);
+    EXPECT_EQ(value, nullptr);
+}
+
+TEST (Parse_Partners_Defaults_KeyValueTest, Parse_Partners_Defaults_KeyValue_Test1)
+{
+    char param_value[] = "4";
+    char param_name[] = "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.ProfileID";
+    entry_json = NULL;
+    int result = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+
+    EXPECT_EQ(result, CCSP_FAILURE);
+}
 
 #ifdef  RBUS_BUILD_FLAG_ENABLE
 TEST(CellularManagerTest, GetCellLocationSubscriptionStatus_NoSubscription)

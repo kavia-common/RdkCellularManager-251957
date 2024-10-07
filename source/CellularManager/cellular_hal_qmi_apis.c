@@ -458,7 +458,9 @@ static const gchar bcd_chars[] = "0123456789\0\0\0\0\0\0";
 static QmiNasRegistrationState registration_state_previous = QMI_NAS_REGISTRATION_STATE_NOT_REGISTERED;
 static QmiNasRoamingIndicatorStatus roaming_state_previous =  QMI_NAS_ROAMING_INDICATOR_STATUS_OFF;
 static int retry_get_serving_system = 0;
-static int getProfileRetry = 0;
+static int getProfileRetry = 0; //Retry if the modem profile list is empty
+static int getProfileReset = 0; //Determine if a profile is already present to avoid unnecessary creation
+static int getProfileRetryToCreate = 0; //Checks if the profile exists before attempting to create it
 static pthread_cond_t idwCondForSCAN = PTHREAD_COND_INITIALIZER;
 static pthread_mutex_t idwMutexForSCAN = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t idwMutexForSCANData = PTHREAD_MUTEX_INITIALIZER;
@@ -578,6 +580,26 @@ cellular_hal_qmi_init
         gpstQMIContext->wdsCtx.stDefaultProfileFromDB.PDPContextNumber = CELLULAR_PDP_CONTEXT_UNKNOWN;
         gpstQMIContext->wdsCtx.stDefaultProfileFromDB.PDPType          = CELLULAR_PDP_TYPE_IPV4;
 
+        CELLULAR_HAL_DBG_PRINT ("%s Done\n", __FUNCTION__);
+
+        return RETURN_OK;
+    }
+
+    CELLULAR_HAL_DBG_PRINT ("%s %d Error Exit\n", __FUNCTION__, __LINE__);
+
+    return RETURN_ERROR;
+}
+
+int
+cellular_hal_qmi_init_ContextDefaultProfile
+    (
+        CellularContextInitInputStruct *pstCtxInputStruct
+    )
+{
+    CELLULAR_HAL_DBG_PRINT ("%s %d Entry\n", __FUNCTION__, __LINE__);
+
+    if( NULL != gpstQMIContext )
+    {
         //Copy HAL Input
         if( NULL != pstCtxInputStruct )
         {
@@ -4686,6 +4708,12 @@ static void  cellular_hal_qmi_client_wds_set_lte_attach_pdn_list (QmiClientWds *
 
     CELLULAR_HAL_DBG_PRINT ("%s PDN list updated with this '%d' profile successfully\n",__FUNCTION__,pstInputProfile->ProfileID);
 
+    if ( getProfileReset == 1)
+    {
+        getProfileReset = 0; //PDN list attached. Set getProfileReset to 0 to trigger Cellular Manager restart
+        CELLULAR_HAL_DBG_PRINT ("%s Sending profile status as 'Created' since PDN list is attached for the default profile\n",__FUNCTION__);
+    }
+
 NEXT:
     pProfileCrCtx->uiCurrentStep++;
     cellular_hal_qmi_profile_operation_step(task);
@@ -4735,18 +4763,22 @@ static void cellular_hal_qmi_client_wds_get_lte_attach_pdn_list (QmiClientWds *w
     } 
     else 
     {
-        CELLULAR_HAL_DBG_PRINT ("\tCurrent list: '");
+        //Printing Current PDN Profile List
+        char logBuffer[32] = {0};
+        char *logptr = logBuffer;
+
         for (i = 0; i < current_list->len; i++)
         {
             guint16 ui16PDNProfile = g_array_index (current_list, guint16, i);
+            logptr += snprintf(logptr, sizeof(logBuffer) - (logptr - logBuffer), "%s%u",
+                    i > 0 ? ", " : "", ui16PDNProfile);
 
-            CELLULAR_HAL_DBG_PRINT ("%s%u", i > 0 ? ", " : "", ui16PDNProfile);
             if( ui16PDNProfile == pstInputProfile->ProfileID )
             {
                 bIsCurrentListHasThatProfile = TRUE;
             }
         }
-        CELLULAR_HAL_DBG_PRINT ("'\n");
+        CELLULAR_HAL_DBG_PRINT ("\tCurrent list: '%s'\n", logBuffer);
     }
 
     qmi_message_wds_get_lte_attach_pdn_list_output_get_pending_list (output, &pending_list, NULL);
@@ -4756,19 +4788,23 @@ static void cellular_hal_qmi_client_wds_get_lte_attach_pdn_list (QmiClientWds *w
     } 
     else 
     {
-        CELLULAR_HAL_DBG_PRINT ("\tPending list: '");
+        //Printing Pending PDN Profile List
+        char logBuffer[32] = {0};
+        char *logptr = logBuffer;
+
         for (i = 0; i < pending_list->len; i++)
         {
             guint16 ui16PDNProfile = g_array_index (pending_list, guint16, i);
 
-            CELLULAR_HAL_DBG_PRINT ("%s%u", i > 0 ? ", " : "", ui16PDNProfile);
+            logptr += snprintf(logptr, sizeof(logBuffer) - (logptr - logBuffer), "%s%u",
+                    i > 0 ? ", " : "", ui16PDNProfile);
 
             if( ui16PDNProfile == pstInputProfile->ProfileID )
             {
                 bIsPendingListHasThatProfile = TRUE;
             }
         }
-        CELLULAR_HAL_DBG_PRINT ("'\n");
+        CELLULAR_HAL_DBG_PRINT ("\tPending list: '%s'\n", logBuffer);
     }
 
     if( ( TRUE == bIsCurrentListHasThatProfile ) && ( FALSE == bIsPendingListHasThatProfile ) )
@@ -5192,6 +5228,7 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
     pstQMIContext     = (QMIContextStructPrivate*)pProfileCrCtx->vpPrivateData;
     wdsCtx            = &(pstQMIContext->wdsCtx);
 
+    CELLULAR_HAL_DBG_PRINT("%s %d - Starting WDS Profile Operation Step\n", __FUNCTION__, __LINE__);
     switch ( pProfileCrCtx->uiCurrentStep ) 
     {
         case WDS_PROFILE_CREATE_BEGIN:
@@ -5332,12 +5369,13 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
             if ( ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest ) ||
                  ( WDS_PROFILE_OPERATION_MODIFY == pProfileCrCtx->enProfileOperationRequest ) )
             {
+                CELLULAR_HAL_DBG_PRINT("%s %d - Verifying if WDS Profile exists before creation/modification\n", __FUNCTION__, __LINE__);
                 CellularProfileStruct    *pstInputProfile   = &(pProfileCrCtx->stProfileInput);
+                CellularProfileStruct    *pstProfileList    = wdsCtx->pstProfileList;
 
                 if( NULL != wdsCtx->pstProfileList )
                 {
-                    CellularProfileStruct    *pstProfileList    = wdsCtx->pstProfileList;
-
+                    CELLULAR_HAL_DBG_PRINT("%s %d - WDS Profile list is not empty\n", __FUNCTION__, __LINE__);
                     //Verify whether proposing profile is already existing or not
                     pProfileCrCtx->bIsProfileAlreadyPresent = FALSE;
                     if ( NULL != pstInputProfile )
@@ -5360,13 +5398,14 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
                                 ( pstProfileList[i].PDPAuthentication == pstInputProfile->PDPAuthentication ) )
                             {
                                 pProfileCrCtx->bIsProfileAlreadyPresent = TRUE;
-                                CELLULAR_HAL_DBG_PRINT("%s - Matched with existing profile(%d).\n",__FUNCTION__,pstProfileList[i].ProfileID);
+                                getProfileReset = 1; //Indicate that the profile matches an existing one and is ready
+                                CELLULAR_HAL_DBG_PRINT("%s - Matched with existing profile(%d). so ignore profile creation/modification\n",__FUNCTION__,pstProfileList[i].ProfileID);
 
                                 //Copy Default profile from Modem to Current Profile
-                                //if( TRUE == pstInputProfile->bIsThisDefaultProfile )
-                                //{
-                                //    pstProfileList[i].bIsThisDefaultProfile = TRUE;
-                                //}
+                                if( TRUE == pstInputProfile->bIsThisDefaultProfile )
+                                {
+                                    pstProfileList[i].bIsThisDefaultProfile = TRUE;
+                                }
 
                                 memset(pstInputProfile, 0, sizeof(CellularProfileStruct));
                                 memcpy(pstInputProfile, &(pstProfileList[i]), sizeof(CellularProfileStruct));
@@ -5376,43 +5415,71 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
                     }
                 }
 
-
-                // Selecting the default profile for following 2 scenarios.
-                // i)  If PSM stored profile didn't match with any of the modem provided profiles.
-                // ii) If fetching modem profile list has failed even after 2 retries.
-
-                // TODO: handle the below later.
-                // profile status cb is used to differentiate the dmcli call flow vs state machine call flow.
-                if( (FALSE == pProfileCrCtx->bIsProfileAlreadyPresent && NULL != wdsCtx->pstProfileList) ||
-                    (pProfileCrCtx->device_profile_status_cb && getProfileRetry > 2) )
+                // Restart the Cellular Manager if the profile list is empty and fetching profiles fails after 20 retries; no extra profiles should be added.
+                if (NULL == wdsCtx->pstProfileList)
                 {
-                   //setting modem default profile
-                    CELLULAR_HAL_DBG_PRINT("%s - No matching profile found!\n", __FUNCTION__);
-                    getProfileRetry = 0;
-
-                    if ( CELLULAR_PROFILE_ID_UNKNOWN != wdsCtx->stDefaultProfileFromModem.ProfileID )
+                    CELLULAR_HAL_DBG_PRINT("%s %d - WDS Profile list is empty\n", __FUNCTION__, __LINE__);
+                    if (!pProfileCrCtx->bIsProfileAlreadyPresent && getProfileRetry > 20)
                     {
-                         //Copy Input Profile information Default Profile
-                         memset(pstInputProfile, 0, sizeof(CellularProfileStruct));
-                         memcpy(pstInputProfile, &(wdsCtx->stDefaultProfileFromModem), sizeof(CellularProfileStruct));
-                         CELLULAR_HAL_DBG_PRINT("%s - Default profile(%d).\n",
-                                                           __FUNCTION__, pstInputProfile->ProfileID);
-                    }
-                    else
-                    {
-                         CELLULAR_HAL_DBG_PRINT("%s - No modem default profile found!!\n", __FUNCTION__);
+                        CELLULAR_HAL_DBG_PRINT("%s - Restarting the Cellular Manager as no profile was found even after 20 retries.\n", __FUNCTION__);
+                        exit(0);
                     }
                 }
+                else if (!pProfileCrCtx->bIsProfileAlreadyPresent) // If the profile list is available but the profile is not already present
+                {
+                    // Reset the retry count and increment the retry counter for profile creation
+                    getProfileRetry = 0;
+                    getProfileRetryToCreate++;
+                    CELLULAR_HAL_DBG_PRINT("%s - Profile list is available, but the profile is not present.\n", __FUNCTION__);
 
+                    int i;
+                    // Loop through the existing modem profile list to check if the input profile matches.
+                    for (i = 0; i < wdsCtx->ui8ProfileCount; i++)
+                    {
+                         if ((strcasecmp(pstProfileList[i].APN, pstInputProfile->APN) == 0) &&
+                             (strcmp(pstProfileList[i].Username, pstInputProfile->Username) == 0) &&
+                             (strcmp(pstProfileList[i].Password, pstInputProfile->Password) == 0) &&
+                             (pstProfileList[i].PDPType == pstInputProfile->PDPType) &&
+                             (pstProfileList[i].PDPAuthentication == pstInputProfile->PDPAuthentication))
+                         {
+                             // If a match is found, mark the profile as already present and reset retry counters.
+                             pProfileCrCtx->bIsProfileAlreadyPresent = TRUE;
+                             getProfileReset = 1; //Indicate that the profile matches an existing one and is ready
+                             getProfileRetryToCreate = 0;
+
+                             CELLULAR_HAL_DBG_PRINT("%s - Matched with existing profile(%d). so ignore profile creation/modification\n",__FUNCTION__,pstProfileList[i].ProfileID);
+
+                             if (pstInputProfile->bIsThisDefaultProfile)
+                             {
+                                 pstProfileList[i].bIsThisDefaultProfile = TRUE;
+                             }
+
+                             memset(pstInputProfile, 0, sizeof(CellularProfileStruct));
+                             memcpy(pstInputProfile, &pstProfileList[i], sizeof(CellularProfileStruct));
+                             break;
+                          }
+                     }
+
+                     // After 2 retries, reset the retry counter and proceed to profile creation
+                     if (getProfileRetryToCreate > 2)
+                     {
+                         getProfileRetryToCreate = 0;
+                         CELLULAR_HAL_DBG_PRINT("%s - Profile list is available, but the profile is not present. Creating the profile...\n", __FUNCTION__);
+                     }
+                }
+ 
                 //fall through
                 pProfileCrCtx->uiCurrentStep++;
             }
         }
         case WDS_PROFILE_CREATE:
         {
+            // Proceed with profile creation if the operation is to create, either with no profile status callback or with a callback and after 2 retries.
             if ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest &&
-                 !pProfileCrCtx->device_profile_status_cb )
+                 getProfileRetryToCreate == 0 &&
+                 getProfileRetry == 0)
             {
+                CELLULAR_HAL_DBG_PRINT("%s %d - Entering WDS Profile Create\n", __FUNCTION__, __LINE__);
                 CellularProfileStruct    *pstInputProfile   = &(pProfileCrCtx->stProfileInput);
 
                 //If it is new one then needs to create
@@ -5467,10 +5534,13 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
         case WDS_PROFILE_CREATE_SET_DEFAULT_PROFILE:
         case WDS_PROFILE_MODIFY_SET_DEFAULT_PROFILE:
         {
-            if ( ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest
-                    && !pProfileCrCtx->device_profile_status_cb) ||
+            // Proceed with profile creation/modification if the operation is to create/modify, either with no profile status callback or with a callback and after 2 retries.
+            if ( ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest &&
+                 getProfileRetryToCreate == 0 &&
+                 getProfileRetry == 0 ) ||
                  ( WDS_PROFILE_OPERATION_MODIFY == pProfileCrCtx->enProfileOperationRequest ) )
             {
+                CELLULAR_HAL_DBG_PRINT("%s %d - Entering WDS Profile Create/Modify to set default profile\n", __FUNCTION__, __LINE__);
                 CellularProfileStruct    *pstInputProfile   = &(pProfileCrCtx->stProfileInput);
 
                 if ( TRUE == pstInputProfile->bIsThisDefaultProfile )
@@ -5503,10 +5573,13 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
         }
         case WDS_PROFILE_CREATE_VERIFY_AND_SET_LTE_PDN_ATTACH:
         {
-#if 0 //Don't perform attach opeartion..Modem takes care of it.
-            if ( ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest ) ||
+            // Proceed with profile creation/modification if the operation is to create/modify, either with no profile status callback or with a callback and after 2 retries.
+            if ( ( WDS_PROFILE_OPERATION_CREATE == pProfileCrCtx->enProfileOperationRequest &&
+                 getProfileRetryToCreate == 0 &&
+                 getProfileRetry == 0 ) ||
                  ( WDS_PROFILE_OPERATION_MODIFY == pProfileCrCtx->enProfileOperationRequest ) )
             {
+                CELLULAR_HAL_DBG_PRINT("%s %d - Entering WDS Profile Create/Modify to verify and set LTE PDN attach\n", __FUNCTION__, __LINE__);
                 CellularProfileStruct    *pstInputProfile   = &(pProfileCrCtx->stProfileInput);
 
                 if ( TRUE == pstInputProfile->bIsThisDefaultProfile )
@@ -5525,7 +5598,6 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
                     }
                 }
             }
-#endif
         }
         case WDS_PROFILE_CREATE_NOTIFY:
         case WDS_PROFILE_DELETE_NOTIFY:
@@ -5535,12 +5607,14 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
                  ( WDS_PROFILE_OPERATION_DELETE == pProfileCrCtx->enProfileOperationRequest ) ||
                  ( WDS_PROFILE_OPERATION_MODIFY == pProfileCrCtx->enProfileOperationRequest ) )
             {
+                CELLULAR_HAL_DBG_PRINT("%s %d - Entering WDS Profile Create/Delete/Modify notification\n", __FUNCTION__, __LINE__);
                 CellularProfileStruct    *pstInputProfile   = &(pProfileCrCtx->stProfileInput);
 
                 //Send Profile ready status if CB is not null
                 if( NULL != pProfileCrCtx->device_profile_status_cb )
                 {
-                    if( getProfileRetry )
+                    // Send a "profile status not ready" callback if the profile retry or retry to create is active, indicating that the profile is not yet ready.
+                    if( getProfileRetry || getProfileRetryToCreate)
                     {
                         CELLULAR_HAL_DBG_PRINT("%s - sending profile status not ready via CB\n", __FUNCTION__);
                         pProfileCrCtx->device_profile_status_cb( pstInputProfile->ProfileName, pstInputProfile->PDPType, DEVICE_PROFILE_STATUS_NOT_READY );
@@ -5554,7 +5628,15 @@ static void cellular_hal_qmi_profile_operation_step( GTask *task )
                     else
                     {
                         CELLULAR_HAL_DBG_PRINT("%s - Profile(%d, %s) %s now and sending status via CB\n", __FUNCTION__,pstInputProfile->ProfileID,pstInputProfile->ProfileName,((pProfileCrCtx->enProfileOperationRequest) ?  "created" : "modified"));
-                        pProfileCrCtx->device_profile_status_cb( pstInputProfile->ProfileName, pstInputProfile->PDPType, DEVICE_PROFILE_STATUS_READY );
+                        // Send "profile status ready" if the profile is already available; otherwise, send "profile status created" for a newly created profile.
+                        if ( getProfileReset == 1 )
+                        {
+                            pProfileCrCtx->device_profile_status_cb( pstInputProfile->ProfileName, pstInputProfile->PDPType, DEVICE_PROFILE_STATUS_READY );
+                        }
+                        else
+                        {
+                            pProfileCrCtx->device_profile_status_cb( pstInputProfile->ProfileName, pstInputProfile->PDPType, DEVICE_PROFILE_STATUS_CREATED );
+                        }
                     }
                 }
 
@@ -5601,6 +5683,7 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
 
         if( WDS_PROFILE_OPERATION_CREATE == pstProfileOperationInput->enProfileOperationInput )
         {
+            CELLULAR_HAL_DBG_PRINT("%s %d - Creating WDS Profile\n",__FUNCTION__,__LINE__);
             QMIHALProfileCreateDeleteModifyStruct *pstProfileCreateDeleteModify = &(punProfileOperation->stProfileCreateDeleteModify);
 
             pstProfileCrCtx->uiCurrentStep = WDS_PROFILE_CREATE_BEGIN;
@@ -5609,6 +5692,16 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
             if(NULL != pstProfileCreateDeleteModify->pstProfileInput)
             {
                 memcpy(&(pstProfileCrCtx->stProfileInput), pstProfileCreateDeleteModify->pstProfileInput, sizeof(CellularProfileStruct));
+                // Check if the APN is empty and configure the default profile
+                if( pstProfileCrCtx->stProfileInput.APN[0] == '\0' )
+                {
+                  memset(&(pstProfileCrCtx->stProfileInput), 0, sizeof(CellularProfileStruct));
+                  memcpy(&(pstProfileCrCtx->stProfileInput), &(wdsCtx->stDefaultProfileFromDB), sizeof(CellularProfileStruct));
+                }
+                else
+                {
+                  CELLULAR_HAL_DBG_PRINT("%s - Default Profile APN is already configured and not empty\n", __FUNCTION__);
+                }
             }
             else
             {
@@ -5620,6 +5713,7 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
         }
         else if( WDS_PROFILE_OPERATION_DELETE == pstProfileOperationInput->enProfileOperationInput )
         {
+            CELLULAR_HAL_DBG_PRINT("%s %d - Deleting WDS Profile\n",__FUNCTION__,__LINE__);
             QMIHALProfileCreateDeleteModifyStruct *pstProfileCreateDeleteModify = &(punProfileOperation->stProfileCreateDeleteModify);
 
             pstProfileCrCtx->uiCurrentStep = WDS_PROFILE_DELETE_BEGIN;
@@ -5630,6 +5724,7 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
         }
         else if( WDS_PROFILE_OPERATION_MODIFY == pstProfileOperationInput->enProfileOperationInput )
         {
+            CELLULAR_HAL_DBG_PRINT("%s %d - Modifying WDS Profile\n",__FUNCTION__,__LINE__);
             QMIHALProfileCreateDeleteModifyStruct *pstProfileCreateDeleteModify = &(punProfileOperation->stProfileCreateDeleteModify);
 
             //If Modify input profile is NULL then no need to proceed.
@@ -5652,6 +5747,7 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
         }
         else if( WDS_PROFILE_OPERATION_LIST == pstProfileOperationInput->enProfileOperationInput )
         {
+            CELLULAR_HAL_DBG_PRINT("%s %d - Listing WDS Profile\n",__FUNCTION__,__LINE__);
             QMIHALProfileGetListStruct *pstProfileGetList = &(punProfileOperation->stProfileGetList);
 
             pstProfileCrCtx->uiCurrentStep = WDS_PROFILE_GETLIST_BEGIN;
@@ -5683,6 +5779,7 @@ int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstPro
         //ProfileList Get
         if( WDS_PROFILE_OPERATION_LIST == pstProfileOperationInput->enProfileOperationInput )
         {
+            CELLULAR_HAL_DBG_PRINT("%s %d - Listing WDS Profile\n",__FUNCTION__,__LINE__);
             QMIHALProfileGetListStruct *pstProfileGetList = &(punProfileOperation->stProfileGetList);
             int                         iLapsedSeconds    = 0;
 

@@ -29,6 +29,12 @@
 #include "cellularmgr_rbus_events.h"
 #endif
 
+#ifndef UNIT_TEST_DOCKER_SUPPORT
+#define STATIC static
+#else
+#define STATIC
+#endif
+
 /**********************************************************************
                 CONSTANT DEFINITIONS
 **********************************************************************/
@@ -53,34 +59,36 @@
     GLOBAL or LOCAL DEFINITIONS and STRUCTURE or ENUM DECLARATION
 **********************************************************************/
 /* STATES */
-static CellularPolicySmState_t StateDown( void );                    
-static CellularPolicySmState_t StateDeactivated( void);                        
-static CellularPolicySmState_t StateDeregistered( void);                     
-static CellularPolicySmState_t StateRegistering( void );                              
-static CellularPolicySmState_t StateRegistered( void );  
-static CellularPolicySmState_t StateConnected( void ); 
+STATIC CellularPolicySmState_t StateDown( void );                    
+STATIC CellularPolicySmState_t StateDeactivated( void);                        
+STATIC CellularPolicySmState_t StateDeregistered( void);                     
+STATIC CellularPolicySmState_t StateRegistering( void );                              
+STATIC CellularPolicySmState_t StateRegistered( void );  
+STATIC CellularPolicySmState_t StateConnected( void ); 
 
 /* TRANSITIONS */
-static CellularPolicySmState_t TransitionDown( void );  
-static CellularPolicySmState_t TransitionDeactivated( void );                                                    
-static CellularPolicySmState_t TransitionDeregistered( void );                         
-static CellularPolicySmState_t TransitionRegistering( void );  
-static CellularPolicySmState_t TransitionRegistered( void );  
-static CellularPolicySmState_t TransitionRegisteredStartNetwork( void );
-static CellularPolicySmState_t TransitionConnected( void );
-static CellularPolicySmState_t TransitionConnectedStopNetwork( void );
+STATIC CellularPolicySmState_t TransitionDown( void );  
+STATIC CellularPolicySmState_t TransitionDeactivated( void );                                                    
+STATIC CellularPolicySmState_t TransitionDeregistered( void );                         
+STATIC CellularPolicySmState_t TransitionRegistering( void );  
+STATIC CellularPolicySmState_t TransitionRegistered( void );  
+STATIC CellularPolicySmState_t TransitionRegisteredStartNetwork( void );
+STATIC CellularPolicySmState_t TransitionConnected( void );
+STATIC CellularPolicySmState_t TransitionConnectedStopNetwork( void );
 
-static void* CellularMgr_StateMachine_Thread( void *arg );
-static void CellularMgrSMSetCurrentState( CellularPolicySmState_t smState);
+STATIC void* CellularMgr_StateMachine_Thread( void *arg );
+STATIC void CellularMgrSMSetCurrentState( CellularPolicySmState_t smState);
 
-static CellularMgrPolicyCtrlSMStruct      *gpstCellularPolicyCtrl = NULL;
-static CellularPolicySmState_t policy_sm_state_old = CELLULAR_STATE_DOWN;
+STATIC CellularMgrPolicyCtrlSMStruct      *gpstCellularPolicyCtrl = NULL;
+STATIC CellularPolicySmState_t policy_sm_state_old = CELLULAR_STATE_DOWN;
 
 extern int sysevent_fd;
 extern token_t sysevent_token;
-static int iter=0;
-static int max_wait = 0;
-static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+STATIC int iter=0;
+STATIC int max_wait = 0;
+STATIC pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
+char MCCMNC[10] = {0};
 
 /**********************************************************************
                 FUNCTION DEFINITION
@@ -530,7 +538,7 @@ int CellularMgrPacketServiceStatusCBForSM( char *device_name, CellularNetworkIPT
 }
 
 /* Cellular Transitions */
-static CellularPolicySmState_t TransitionDown( void )
+STATIC CellularPolicySmState_t TransitionDown( void )
 {
     CcspTraceInfo(("%s %d - State changed to CELLULAR_STATE_DOWN \n", __FUNCTION__, __LINE__));
     CellularMgrSMSetCurrentState(CELLULAR_STATE_DOWN);
@@ -556,7 +564,7 @@ static CellularPolicySmState_t TransitionDown( void )
     return CELLULAR_STATE_DOWN;
 }
 
-static CellularPolicySmState_t TransitionDeactivated( void )
+STATIC CellularPolicySmState_t TransitionDeactivated( void )
 {
     CellularDeviceContextCBStruct stDeviceCtxCB = {0};
 
@@ -589,7 +597,7 @@ static CellularPolicySmState_t TransitionDeactivated( void )
     return CELLULAR_STATE_DEACTIVATED;
 }
 
-static CellularPolicySmState_t TransitionDeregistered( void )
+STATIC CellularPolicySmState_t TransitionDeregistered( void )
 {
     gpstCellularPolicyCtrl->enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_SELECTING;
     gpstCellularPolicyCtrl->enDeviceNASRegisterStatus   = DEVICE_NAS_STATUS_NOT_REGISTERED;
@@ -601,7 +609,7 @@ static CellularPolicySmState_t TransitionDeregistered( void )
     return CELLULAR_STATE_DEREGISTERED;
 }
 
-static CellularPolicySmState_t TransitionRegistering( void )
+STATIC CellularPolicySmState_t TransitionRegistering( void )
 {
     //Validate Input
     if( NULL == gpstCellularPolicyCtrl )
@@ -618,7 +626,7 @@ static CellularPolicySmState_t TransitionRegistering( void )
     return CELLULAR_STATE_DEREGISTERED;
 }
 
-static CellularPolicySmState_t TransitionRegistered( void )
+STATIC CellularPolicySmState_t TransitionRegistered( void )
 {
     gpstCellularPolicyCtrl->bIPv4NetworkStartInProgress         = FALSE;
     gpstCellularPolicyCtrl->bIPv6NetworkStartInProgress         = FALSE;
@@ -636,7 +644,7 @@ static CellularPolicySmState_t TransitionRegistered( void )
     return CELLULAR_STATE_REGISTERED;
 }
 
-static CellularPolicySmState_t TransitionRegisteredStartNetwork( void )
+STATIC CellularPolicySmState_t TransitionRegisteredStartNetwork( void )
 {
     CellularNetworkCBStruct stNetworkCB = {0};
 
@@ -692,14 +700,14 @@ static CellularPolicySmState_t TransitionRegisteredStartNetwork( void )
     return CELLULAR_STATE_REGISTERED;
 }
 
-static CellularPolicySmState_t TransitionConnected( void )
+STATIC CellularPolicySmState_t TransitionConnected( void )
 {
     max_wait = 3;
 
     return CELLULAR_STATE_CONNECTED;
 }
 
-static CellularPolicySmState_t TransitionConnectedStopNetwork( void )
+STATIC CellularPolicySmState_t TransitionConnectedStopNetwork( void )
 {    
     CcspTraceInfo(("%s %d: Link status to DOWN for %s\n", __FUNCTION__, __LINE__,gpstCellularPolicyCtrl->acWANIfName));
 
@@ -842,7 +850,7 @@ void CellularMgrSMCheckAndSetWWANConnectionStatus( CellularPolicySmState_t smSta
 #endif
 }
 
-static void CellularMgrSMSetCurrentState( CellularPolicySmState_t smState)
+STATIC void CellularMgrSMSetCurrentState( CellularPolicySmState_t smState)
 {
     gpstCellularPolicyCtrl->enCurrentSMState = smState;
 }
@@ -878,7 +886,7 @@ void UpdateSMControlStateEnable( void )
     CcspTraceInfo(("%s - Received RDK Enable: [%d], Current Modem Mode: [%d], Updated RDK Enable: [%d]\n", __FUNCTION__, pstDmlCellular->X_RDK_Enable, gpstCellularPolicyCtrl->bModemMode, gpstCellularPolicyCtrl->bRDKEnable));
 }
 
-static CellularPolicySmState_t StateDown( void )
+STATIC CellularPolicySmState_t StateDown( void )
 {
     //Validate Input
     if( NULL == gpstCellularPolicyCtrl )
@@ -915,7 +923,7 @@ static CellularPolicySmState_t StateDown( void )
     return CELLULAR_STATE_DOWN;
 }
 
-static CellularPolicySmState_t StateDeactivated( void )
+STATIC CellularPolicySmState_t StateDeactivated( void )
 {
     //Validate Input
     if( NULL == gpstCellularPolicyCtrl )
@@ -952,7 +960,7 @@ static CellularPolicySmState_t StateDeactivated( void )
     return CELLULAR_STATE_DEACTIVATED;
 }
 
-static CellularPolicySmState_t StateDeregistered( void )
+STATIC CellularPolicySmState_t StateDeregistered( void )
 {
     CELLULAR_INTERFACE_SIM_STATUS enCardStatus;
 
@@ -1001,13 +1009,40 @@ static CellularPolicySmState_t StateDeregistered( void )
     {
         CellularMgrSMSetCurrentState(CELLULAR_STATE_REGISTERED);
         CcspTraceInfo(("%s %d - State changed to CELLULAR_STATE_REGISTERED \n", __FUNCTION__, __LINE__));
+
+        // After successful modem registration, initialize the context with the default profile
+        // based on the provided JSON values. The initialization will be done using the MCCMNC values
+        // to ensure the correct profile is selected based on the network operator.
+        CellularCurrentPlmnInfoStruct stPlmnInfo = {0};
+        CellularContextInitInputStruct stCtxInputStruct = { 0 };
+
+        cellular_hal_get_current_plmn_information( &stPlmnInfo );
+        if(stPlmnInfo.MCC != 0 && stPlmnInfo.MNC!=0)
+        {
+            snprintf( MCCMNC, sizeof(MCCMNC), "%d%d", stPlmnInfo.MCC, stPlmnInfo.MNC );
+        }
+        else
+        {
+            MCCMNC[0] = '\0';
+            CcspTraceError(("%s:%d Failed to get MCCMNC\n", __FUNCTION__, __LINE__));
+        }
+
+        CellularMgr_InitializeContextDefaultProfile( &stCtxInputStruct ); // Initialize context profile based on MCCMNC values
+
+        cellular_hal_init_ContextDefaultProfile( &stCtxInputStruct ); //Initialize context profile via QMI
+
+        if( gpstCellularPolicyCtrl->stContextProfile.APN[0] == '\0' )
+        {
+            memcpy(&(gpstCellularPolicyCtrl->stContextProfile), &(stCtxInputStruct.stIfInput), sizeof(CellularProfileStruct));
+        }
+
         return CELLULAR_STATE_REGISTERED;
     }
 
     return CELLULAR_STATE_DEREGISTERED;
 }
 
-static CellularPolicySmState_t StateRegistered( void )
+STATIC CellularPolicySmState_t StateRegistered( void )
 {
     CELLULAR_INTERFACE_SIM_STATUS enCardStatus;
     
@@ -1057,6 +1092,14 @@ static CellularPolicySmState_t StateRegistered( void )
     {
         TransitionRegistered();
         return CELLULAR_STATE_REGISTERED;
+    }
+
+    // Restart the Cellular after Default Profile is created and selected
+    if(( DEVICE_NAS_STATUS_REGISTERED == gpstCellularPolicyCtrl->enDeviceNASRegisterStatus ) &&
+       ( DEVICE_PROFILE_STATUS_CREATED == gpstCellularPolicyCtrl->enDeviceProfileSelectionStatus ) )
+    {
+        CcspTraceInfo(("%s:%d Restarting the Cellular due to Default Profile being successfully created.\n", __FUNCTION__, __LINE__));
+        exit(0);
     }
 
     if( ( DEVICE_PROFILE_STATUS_CONFIGURING == gpstCellularPolicyCtrl->enDeviceProfileSelectionStatus ) ||
@@ -1111,7 +1154,7 @@ static CellularPolicySmState_t StateRegistered( void )
     return CELLULAR_STATE_REGISTERED;
 }
 
-static CellularPolicySmState_t StateConnected( void )
+STATIC CellularPolicySmState_t StateConnected( void )
 {
     //Validate Input
     if( NULL == gpstCellularPolicyCtrl )
@@ -1160,7 +1203,7 @@ static CellularPolicySmState_t StateConnected( void )
     return CELLULAR_STATE_CONNECTED;
 }
 
-static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstInput )
+STATIC ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstInput )
 {
     ANSC_STATUS retStatus = ANSC_STATUS_FAILURE;
 
@@ -1205,7 +1248,7 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
 }
 
 /* CellularMgr_StateMachine_Thread() */
-static void* CellularMgr_StateMachine_Thread( void *arg )
+STATIC void* CellularMgr_StateMachine_Thread( void *arg )
 {
     unsigned char  bRunning = TRUE;
     int             n        = 0;

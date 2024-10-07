@@ -74,6 +74,28 @@ cellular_hal_init
     return RETURN_OK;
 }
 
+int
+cellular_hal_init_ContextDefaultProfile
+    (
+        CellularContextInitInputStruct *pstCtxInputStruct
+    )
+{
+   if( NULL == pstCtxInputStruct )
+    {
+        CELLULAR_HAL_DBG_PRINT("%s %d - Invalid Input for (pstCtxInputStruct)\n", __FUNCTION__, __LINE__);
+        return RETURN_ERROR;
+    }
+
+#ifdef QMI_SUPPORT
+    //Initialize QMI Context Default Profile
+    cellular_hal_qmi_init_ContextDefaultProfile( pstCtxInputStruct );
+#endif
+
+    CELLULAR_HAL_DBG_PRINT("%s - Cellular Context Default Profile Initialize Done\n", __FUNCTION__);
+
+    return RETURN_OK;
+}
+
 unsigned char
 cellular_hal_IsModemControlInterfaceOpened
     (

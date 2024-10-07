@@ -66,6 +66,7 @@ typedef enum {
 **********************************************************************/
 
 int cellular_hal_qmi_init (CellularContextInitInputStruct *pstCtxInputStruct);
+int cellular_hal_qmi_init_ContextDefaultProfile (CellularContextInitInputStruct *pstCtxInputStruct);
 int cellular_hal_qmi_open_device(CellularDeviceContextCBStruct *pstDeviceCtxCB);
 unsigned char cellular_hal_qmi_IsModemControlInterfaceOpened( void );
 int cellular_hal_qmi_select_device_slot(cellular_device_slot_status_api_callback device_slot_status_cb);

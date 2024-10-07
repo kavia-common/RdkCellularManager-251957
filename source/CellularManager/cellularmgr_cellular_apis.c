@@ -61,6 +61,15 @@
 #include "base64.h"
 #include "cellularmgr_cellular_webconfig_api.h"
 #include <syscfg/syscfg.h>
+#include <cjson/cJSON.h>
+
+#ifndef UNIT_TEST_DOCKER_SUPPORT
+    #define STATIC static
+#else
+    #define STATIC
+    extern FILE* fopen_mock(const char* filename, const char* mode);
+    #define fopen                     fopen_mock    // Mock fopen for testing
+#endif
 
 #if RBUS_BUILD_FLAG_ENABLE
 #include "cellularmgr_rbus_events.h"
@@ -72,6 +81,10 @@ extern CellularMGR_rbusSubListSt gRBUSSubListSt;
 #endif
 
 #define ROUTER_MODE             0
+
+
+STATIC cJSON* entry_json = NULL;
+
 extender_stats_t g_extender_stats = {0};
 extern int g_device_mode;
 extern rbusHandle_t gBusHandle;
@@ -90,25 +103,131 @@ extern PBACKEND_MANAGER_OBJECT               g_pBEManager;
 **********************************************************************/
 
 #ifndef CELLULAR_MGR_LITE
-static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInputStruct *pstCtxInputStruct )
+
+// Function to read the entire file into a string
+STATIC char *read_file(const char *filename)
 {
-    int retPsmGet = CCSP_SUCCESS;
-    char param_value[256];
+    FILE *file = fopen(filename, "r");
+    if (file == NULL) {
+        printf("Error opening file: %s\n", filename);
+        return NULL;
+    }
+
+    fseek(file, 0, SEEK_END);
+    long length = ftell(file);
+    if (length < 0) {
+        printf("Error getting file length\n");
+        fclose(file);
+        return NULL;
+    }
+    fseek(file, 0, SEEK_SET);
+
+    char *data = (char *)malloc(length + 1);
+    if (data == NULL) {
+        printf("Memory allocation error\n");
+        fclose(file);
+        return NULL;
+    }
+
+    fread(data, 1, length, file);
+    data[length] = '\0';
+
+    fclose(file);
+    return data;
+}
+
+STATIC void Parse_Partners_Defaults_cJSON()
+{
+    if(MCCMNC == '\0')
+    {
+        CcspTraceError(("%s:%d Failed to get MCCMNC\n", __FUNCTION__, __LINE__));
+        return;
+    }
+
+    char *json_data = read_file("/etc/partners_defaults.json");
+    if (json_data == NULL) {
+        return;
+    }
+
+    // Parse the JSON data
+    cJSON *root = cJSON_Parse(json_data);
+    free(json_data);
+    if (root == NULL) {
+        CcspTraceError(("Error parsing JSON data\n"));
+        return;
+    }
+
+    // Iterate through the partners (comcast, cox, rogers, shaw)
+    cJSON *partner = root->child;
+    while (partner) {
+        if (strcmp(partner->string, "properties") == 0) {
+            partner = partner->next;
+            continue; // skip the "properties" object
+        }
+
+        // Get the "no_apply_system_default" object
+        cJSON *no_apply_system_default = cJSON_GetObjectItemCaseSensitive(partner, "no_apply_system_default");
+        if (no_apply_system_default) {
+            cJSON *device = no_apply_system_default->child;
+            while (device) {
+                cJSON *mccmnc_obj = cJSON_GetObjectItemCaseSensitive(device, "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.MCCMNC");
+                if (mccmnc_obj) {
+                    const char *mccmnc_str = mccmnc_obj->valuestring;
+                    if(strstr(mccmnc_str, MCCMNC) != NULL) {
+                        CcspTraceDebug(("Partner: %s, Device: %s\n", partner->string, device->string));
+                        entry_json = cJSON_Duplicate(device, 1);
+                        cJSON_Delete(root);
+                        return;
+                    }
+                }
+                device = device->next;
+            }
+        }
+        partner = partner->next;
+    }
+    CcspTraceError(("No matching entry found in partners_defaults.json\n"));
+    cJSON_Delete(root);
+
+    return;
+}
+
+STATIC int Parse_Partners_Defaults_KeyValue(char* key, char* value)
+{
+    if(entry_json == NULL) {
+        return CCSP_FAILURE;
+    }
+
+    cJSON *val_obj = cJSON_GetObjectItemCaseSensitive(entry_json, key);
+    if (val_obj) {
+        const char *val_str = val_obj->valuestring;
+        strncpy(value, val_str, PARTNER_JSON_VALUE_STRING_LENGTH-1);
+        return CCSP_SUCCESS;
+    }
+    return CCSP_FAILURE;
+}
+
+int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInputStruct *pstCtxInputStruct )
+{
+    int retJsonGet = CCSP_SUCCESS;
+    char param_value[PARTNER_JSON_VALUE_STRING_LENGTH];
     char param_name[512];
+    int json_check=0;
 
     if( NULL == pstCtxInputStruct )
     {
         return CCSP_FAILURE;
     }
 
+    Parse_Partners_Defaults_cJSON();
+
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_ID);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_ID);
+
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         unsigned int ProfileID = 0;
-
         _ansc_sscanf(param_value, "%d", &ProfileID);
 
         if( 0 < ProfileID )
@@ -120,16 +239,18 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
             pstCtxInputStruct->stIfInput.ProfileID = CELLULAR_PROFILE_ID_UNKNOWN;
         }
     }
-    else
-    {
+    else{
         pstCtxInputStruct->stIfInput.ProfileID = CELLULAR_PROFILE_ID_UNKNOWN;
+        CcspTraceError(("%s:%d ProfileID Value not found in partners_defaults json\n", __FUNCTION__, __LINE__));
     }
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_TYPE);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_TYPE);
+
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    CcspTraceDebug(("Profile Type Value fetched from partners_defaults json: %s\n", param_value));
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         if(strcmp(param_value, "3gpp") == 0)
         {
@@ -151,9 +272,11 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_PDPTYPE);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_PDPTYPE);
+    
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    CcspTraceDebug(("ProfilePDPType Value fetched from partners_defaults json: %s\n", param_value));
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         if(strcmp(param_value, "IPv4") == 0)
         {
@@ -179,9 +302,10 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_AUTHENTICATION);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_AUTH);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    CcspTraceDebug(("Profile Auth Value fetched from partners_defaults json: %s\n", param_value));
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         if(strcmp(param_value, "PAP") == 0)
         {
@@ -203,61 +327,65 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_NAME);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_NAME);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    CcspTraceDebug(("Profile Name Value fetched from partners_defaults json: %s\n", param_value));
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.ProfileName, param_value);
+        strncpy(pstCtxInputStruct->stIfInput.ProfileName, param_value, sizeof(pstCtxInputStruct->stIfInput.ProfileName)-1);
     }
     else
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.ProfileName, "");
+        strncpy(pstCtxInputStruct->stIfInput.ProfileName, "", sizeof(pstCtxInputStruct->stIfInput.ProfileName)-1);
     }
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_APN);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_APN);
+
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.APN, param_value);
+        strncpy(pstCtxInputStruct->stIfInput.APN, param_value, sizeof(pstCtxInputStruct->stIfInput.APN)-1);
+        CcspTraceDebug(("%s:%d APN Value copied to pstCtxInputStruct: %s\n", __FUNCTION__, __LINE__, pstCtxInputStruct->stIfInput.APN));
     }
     else
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.APN, "");
+        strncpy(pstCtxInputStruct->stIfInput.APN, "", sizeof(pstCtxInputStruct->stIfInput.APN)-1);
+        CcspTraceError(("%s:%d APN Value not found in partners_defaults json\n", __FUNCTION__, __LINE__));
     }
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_USERNAME);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_USERNAME);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.Username, param_value);
+        strncpy(pstCtxInputStruct->stIfInput.Username, param_value, sizeof(pstCtxInputStruct->stIfInput.Username)-1);
     }
     else
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.Username, "");
+        strncpy(pstCtxInputStruct->stIfInput.Username, "", sizeof(pstCtxInputStruct->stIfInput.Username)-1);
     }
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_PASSWORD);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_PASSWORD);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.Password, param_value);
+        strncpy(pstCtxInputStruct->stIfInput.Password, param_value, sizeof(pstCtxInputStruct->stIfInput.Password)-1);
     }
     else
     {
-        AnscCopyString(pstCtxInputStruct->stIfInput.Password, "");
+        strncpy(pstCtxInputStruct->stIfInput.Password, "", sizeof(pstCtxInputStruct->stIfInput.Password)-1);
     }
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_IS_NOROAMING);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_IS_NOROAMING);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         if(strcmp(param_value, "TRUE") == 0)
         {
@@ -275,9 +403,9 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
 
     _ansc_memset(param_name, 0, sizeof(param_name));
     _ansc_memset(param_value, 0, sizeof(param_value));
-    _ansc_sprintf(param_name, PSM_CELLULARMANAGER_DEFAULT_PROFILE_IS_APNDISABLED);
-    retPsmGet = CellularMgr_RdkBus_GetParamValuesFromDB(param_name,param_value,sizeof(param_value));
-    if (retPsmGet == CCSP_SUCCESS)
+    _ansc_sprintf(param_name, PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_IS_APNDISABLED);
+    retJsonGet = Parse_Partners_Defaults_KeyValue(param_name, param_value);
+    if(retJsonGet==CCSP_SUCCESS && strcmp(param_value, "") != 0)
     {
         if(strcmp(param_value, "TRUE") == 0)
         {
@@ -308,7 +436,7 @@ static int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInput
     CcspTraceInfo(("\t IsAPNDisabled     : %d\n",pstCtxInputStruct->stIfInput.bIsAPNDisabled));
     CcspTraceInfo(("\t IsthisDefault     : %d\n",pstCtxInputStruct->stIfInput.bIsThisDefaultProfile));
 
-    return retPsmGet;
+    return retJsonGet;
 }
 #endif
 
@@ -450,7 +578,6 @@ ANSC_STATUS DmlCellularInitialize ( ANSC_HANDLE  hDml )
     stCtxInputStruct.stIfInput.PDPContextNumber   = CELLULAR_PDP_CONTEXT_UNKNOWN;
     stCtxInputStruct.stIfInput.ProxyPort          = 0;
     snprintf(stCtxInputStruct.stIfInput.Proxy, sizeof(stCtxInputStruct.stIfInput.Proxy), "%s", "");
-    CellularMgr_InitializeContextDefaultProfile( &stCtxInputStruct );
 
     //HAL Init
     cellular_hal_init( &stCtxInputStruct );
@@ -851,8 +978,8 @@ int CellularMgr_GetRadioEnvConditions( CELLULAR_INTERFACE_SERVING_INFO *pstServi
 #ifndef CELLULAR_MGR_LITE
     enRDKStatus = (CELLULAR_RDK_STATUS)CellularMgrSMGetCurrentState( );
 #endif
-    static CELLULAR_RADIO_ENV_CONDITIONS  enRadioEnvCondition = RADIO_ENV_CONDITION_UNAVAILABLE;
-    static CellularSignalInfoStruct stSignalInfo = { 0 };
+    STATIC CELLULAR_RADIO_ENV_CONDITIONS  enRadioEnvCondition = RADIO_ENV_CONDITION_UNAVAILABLE;
+    STATIC CellularSignalInfoStruct stSignalInfo = { 0 };
     
     switch( enRDKStatus )
     {
@@ -953,7 +1080,7 @@ CELL_LOCATION_SUBINFO CellularMgr_GetCellLocationSubsciptionStatus( void )
 
 int CellularMgr_CellLocationInfo( CELLULAR_INTERFACE_INFO  *pstInterfaceInfo, CELL_LOCATION_SUBINFO loc )
 {
-    static CellLocationInfoStruct cellLocInfo = { 0 };
+    STATIC CellLocationInfoStruct cellLocInfo = { 0 };
 
     if ( loc == LOC_SUB_CACHE_VALUE ){
         pstInterfaceInfo->Global_cell_id   = cellLocInfo.globalCellId;
@@ -1523,7 +1650,7 @@ void CellularMgr_RebootDevice(void)
 }
 
 #ifdef RDK_SPEEDTEST_LTE
-static void* CellularMgr_EnableSpeedTestThread( void* arg )
+STATIC void* CellularMgr_EnableSpeedTestThread( void* arg )
 {
     bool* bEnable = (bool*) (arg);
     CcspTraceInfo(("Successfully pthread created for %s \n", __FUNCTION__));
@@ -1548,7 +1675,7 @@ static void* CellularMgr_EnableSpeedTestThread( void* arg )
 
 void CellularMgr_EnableSpeedTest( bool bEnable )
 {
-    static bool enableSpeedTest = false;
+    STATIC bool enableSpeedTest = false;
     pthread_t tid;
     int ret;
 

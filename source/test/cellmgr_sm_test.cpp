@@ -38,6 +38,9 @@ extern "C"
 INT sysevent_fd;
 token_t sysevent_token;
 int CellularMgrDeviceOpenStatusCBForSM(char *device_name, char *wan_ifname, CellularDeviceOpenStatus_t device_open_status, CellularModemOperatingConfiguration_t modem_operating_mode );
+CellularPolicySmState_t StateRegistered( void );
+extern CellularMgrPolicyCtrlSMStruct      *gpstCellularPolicyCtrl;
+CellularPolicySmState_t StateDeregistered( void );
 }
 
 using namespace std;
@@ -48,7 +51,7 @@ using ::testing::StrEq;
 
 extern SMPThreadMock * g_SMPThreadMock;
 
-CellularMgrPolicyCtrlSMStruct *gpstCellularPolicyCtrl = NULL, ctx;
+CellularMgrPolicyCtrlSMStruct ctx;
 extern char         g_Subsystem[32];
 CellularMgrSMInputStruct  pstInput;
 
@@ -540,4 +543,224 @@ TEST_F (CellularManagerTestFixture, CellularMgrGetCurrentPDPContextStatusInforma
 TEST (SMStartSM, CellularMgr_Start_State_Machine)
 {
         EXPECT_EQ(RETURN_ERROR, CellularMgr_Start_State_Machine(NULL));
+}
+
+TEST_F (CellularManagerTestFixture, StateRegisteredTest_1)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        ctx.enDeviceDetectionStatus = DEVICE_REMOVED;
+
+        CellularPolicySmState_t result = StateRegistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DOWN, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateRegisteredTest_2)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;        
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = FALSE;
+        CellularPolicySmState_t result = StateRegistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEACTIVATED, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateRegisteredTest_3)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_NOT_READY;
+        CellularPolicySmState_t result = StateRegistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEACTIVATED, result);
+}
+
+
+TEST_F (CellularManagerTestFixture, StateRegisteredTest_4)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = TRUE;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_READY;
+        
+        ctx.enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_NOT_READY;
+        CellularPolicySmState_t result = StateRegistered();
+        
+        EXPECT_EQ(ctx.enDeviceNASRegisterStatus, DEVICE_NAS_STATUS_NOT_REGISTERED);
+
+        EXPECT_EQ(CELLULAR_STATE_DEREGISTERED, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateRegisteredTest_5)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = TRUE;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_READY;
+        ctx.enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_READY;
+
+        ctx.pCmIfData = new CELLULAR_INTERFACE_INFO();
+        ctx.pCmIfData->Enable = TRUE;
+
+        CellularPolicySmState_t result = StateRegistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEREGISTERED, result);
+        delete ctx.pCmIfData;
+}
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_1)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        ctx.enDeviceDetectionStatus = DEVICE_REMOVED;
+
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DOWN, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_2)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;        
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = FALSE;
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEACTIVATED, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_3)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_NOT_READY;
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEACTIVATED, result);
+}
+
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_4)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = TRUE;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_READY;
+        
+        ctx.enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_SELECTING;
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEREGISTERED, result);
+}
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_5)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = TRUE;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_READY;
+        ctx.enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_READY;
+        ctx.enDeviceNASRegisterStatus = DEVICE_NAS_STATUS_REGISTERING;
+
+        ctx.pCmIfData = new CELLULAR_INTERFACE_INFO();
+        ctx.pCmIfData->Enable = TRUE;
+
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEREGISTERED, result);
+        delete ctx.pCmIfData;
+}
+
+TEST_F (CellularManagerTestFixture, StateDeregisteredTest_6)
+{
+        EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+        CellularMgr_Start_State_Machine(&pstInput);
+        Cellular_get_sm_ctx(&ctx);
+
+        gpstCellularPolicyCtrl = &ctx;
+        ctx.enDeviceDetectionStatus = DEVICE_DETECTED;
+        ctx.bRDKEnable = TRUE;
+        ctx.enDeviceOpenStatus = DEVICE_OPEN_STATUS_READY;
+        ctx.enDeviceSlotSelectionStatus = DEVICE_SLOT_STATUS_READY;
+        ctx.enDeviceNASRegisterStatus = DEVICE_NAS_STATUS_REGISTERED;
+        CELLULAR_INTERFACE_SIM_STATUS enCardStatus = SIM_STATUS_ERROR;
+        EXPECT_NE(enCardStatus, SIM_STATUS_VALID);
+
+        ctx.pCmIfData = new CELLULAR_INTERFACE_INFO();
+        ctx.pCmIfData->Enable = TRUE;
+
+        CellularPolicySmState_t result = StateDeregistered();
+
+        EXPECT_EQ(CELLULAR_STATE_DEREGISTERED, result);
+        delete ctx.pCmIfData;
 }

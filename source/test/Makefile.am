@@ -46,7 +46,8 @@ RdkCellularManager_gtest_bin_CPPFLAGS = -I$(PKG_CONFIG_SYSROOT_DIR)$(includedir)
                                         -I$(top_srcdir)/../hal/include \
                                         -I$(top_srcdir)/../CcspCommonLibrary/source/cosa/include/ \
                                         -I$(top_srcdir)/../CcspCommonLibrary/source/ccsp/components/include/ \
-                                        -I${top_srcdir}/source/TR-181/middle_layer_src
+                                        -I${top_srcdir}/source/TR-181/middle_layer_src \
+                                        -DUNIT_TEST_DOCKER_SUPPORT
 
 RdkCellularManager_gtest_bin_SOURCES =  ../CellularManager/cellularmgr_sm.c \
                                         ../CellularManager/cellularmgr_bus_utils.c \

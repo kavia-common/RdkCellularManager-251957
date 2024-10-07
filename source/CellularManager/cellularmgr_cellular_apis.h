@@ -51,12 +51,28 @@
 #define CELLULAR_RADIO_ENV_POOR_THRESHOLD_LOW            (-115)
 
 #define CELLULAR_ICCID_MAX_LENGTH                        (21)
+#define PARTNER_JSON_VALUE_STRING_LENGTH                 (256)
 
 #ifdef LTE_USB_FEATURE_ENABLED
 #define CELLULAR_DEFAULT_IFNAME                          "usb0"
 #else
 #define CELLULAR_DEFAULT_IFNAME                          "wwan0"
 #endif 
+
+#define PARTNERS_INFO_FILE                                                 "/etc/partners_defaults.json"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_ID               "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.ProfileID"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_MCCMNC           "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.MCCMNC"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_TYPE             "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.ProfileType"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_PDPTYPE          "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.PDPType"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_AUTH             "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.Authentication"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_NAME             "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.ProfileName"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_APN                      "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.APN"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_USERNAME         "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.Username"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_PASSWORD         "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.Password"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_IS_NOROAMING     "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.IsNoRoaming"
+#define PARTNERS_DEFAULTS_CELLULARMANAGER_DEFAULT_PROFILE_IS_APNDISABLED   "Device.Cellular.AccessPoint.X_RDK_DefaultAPN.1.IsAPNDisabled"
+
+extern char MCCMNC[10];
 
 typedef enum _CELLULAR_RDK_STATUS
 {
@@ -435,6 +451,8 @@ typedef struct {
 /**********************************************************************
                 FUNCTION PROTOTYPES
 **********************************************************************/
+
+int CellularMgr_InitializeContextDefaultProfile( CellularContextInitInputStruct *pstCtxInputStruct );
 
 ANSC_STATUS
 DmlCellularInitialize
