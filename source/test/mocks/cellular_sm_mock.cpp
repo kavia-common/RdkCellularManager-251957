@@ -13,6 +13,15 @@ extern "C" int pthread_create(pthread_t *__restrict __newthread, const pthread_a
     return g_SMPThreadMock->pthread_create(__newthread, NULL, __start_routine, __arg);
 }
 
+extern "C" int cellular_hal_init_ContextDefaultProfile (CellularContextInitInputStruct *pstCtxInputStruct)
+{
+    if (!g_SMPThreadMock)
+    {
+        return 0;
+    }
+    return g_SMPThreadMock->cellular_hal_init_ContextDefaultProfile(pstCtxInputStruct);
+}
+
 #ifdef MOCK_CELLULAR_API
 extern "C" int CellularMgrUpdateLinkStatus ( char *wan_ifname, char *status )
 {

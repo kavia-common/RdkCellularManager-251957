@@ -44,6 +44,7 @@ extern CellularMGR_rbusSubListSt gRBUSSubListSt;
 #endif
 }
 
+PBACKEND_MANAGER_OBJECT               g_pBEManager;
 using namespace std;
 using std::experimental::filesystem::exists;
 using ::testing::_;
@@ -215,6 +216,111 @@ TEST_F(CellularManagerTestFixture, CellularMgr_NetworkPacketStatisticsUpdateFail
 }
 
 #endif
+
+TEST_F(CellularManagerTestFixture, CellularMgr_SetModemEnable_Test1)
+{
+    BOOL bValue = TRUE;
+    g_pBEManager = (PBACKEND_MANAGER_OBJECT)malloc(sizeof(BACKEND_MANAGER_OBJECT));
+    ASSERT_NE(g_pBEManager, nullptr);
+
+    g_pBEManager->hCellular = (PCELLULARMGR_CELLULAR_DATA)malloc(sizeof(CELLULARMGR_CELLULAR_DATA));
+    ASSERT_NE(g_pBEManager->hCellular , nullptr);
+
+    PCELLULARMGR_CELLULAR_DATA pMyObject = (PCELLULARMGR_CELLULAR_DATA)g_pBEManager->hCellular;
+
+    pMyObject->pstDmlCellular = (PCELLULAR_DML_INFO)malloc(sizeof(CELLULAR_DML_INFO));
+    ASSERT_NE(pMyObject->pstDmlCellular, nullptr);
+
+    PCELLULAR_DML_INFO          pstDmlCellular =  (PCELLULAR_DML_INFO) pMyObject->pstDmlCellular;
+
+    pstDmlCellular->X_RDK_Enable = TRUE;
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_commit(_, StrEq("cellularmgr_enable"), "true"))
+        .WillRepeatedly(::testing::Return(0));
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_nns_commit(_,_))
+        .WillRepeatedly(::testing::Return(0));
+
+    EXPECT_EQ(RETURN_OK, CellularMgr_SetModemEnable(bValue));
+
+    free(pMyObject->pstDmlCellular);
+    pMyObject->pstDmlCellular = NULL;
+    free(g_pBEManager->hCellular);
+    g_pBEManager->hCellular = NULL;
+    free(g_pBEManager);
+    g_pBEManager = NULL;
+}
+
+TEST_F(CellularManagerTestFixture, CellularMgr_SetModemEnable_Test2)
+{
+    BOOL bValue = TRUE;
+    g_pBEManager = (PBACKEND_MANAGER_OBJECT)malloc(sizeof(BACKEND_MANAGER_OBJECT));
+    ASSERT_NE(g_pBEManager, nullptr);
+
+    g_pBEManager->hCellular = (PCELLULARMGR_CELLULAR_DATA)malloc(sizeof(CELLULARMGR_CELLULAR_DATA));
+    ASSERT_NE(g_pBEManager->hCellular , nullptr);
+
+    PCELLULARMGR_CELLULAR_DATA pMyObject = (PCELLULARMGR_CELLULAR_DATA)g_pBEManager->hCellular;
+
+    pMyObject->pstDmlCellular = (PCELLULAR_DML_INFO)malloc(sizeof(CELLULAR_DML_INFO));
+    ASSERT_NE(pMyObject->pstDmlCellular, nullptr);
+
+    PCELLULAR_DML_INFO          pstDmlCellular =  (PCELLULAR_DML_INFO) pMyObject->pstDmlCellular;
+
+    pstDmlCellular->X_RDK_Enable = TRUE;
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_commit(_, _, _))
+        .WillRepeatedly(::testing::Return(-1));
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_nns_commit(_,_))
+        .WillRepeatedly(::testing::Return(-1));
+
+    EXPECT_EQ(RETURN_ERROR, CellularMgr_SetModemEnable(bValue));
+
+    free(pMyObject->pstDmlCellular);
+    pMyObject->pstDmlCellular = NULL;
+    free(g_pBEManager->hCellular);
+    g_pBEManager->hCellular = NULL;
+    free(g_pBEManager);
+    g_pBEManager = NULL;
+}
+
+TEST_F(CellularManagerTestFixture, CellularMgr_SetModemEnable_Test3)
+{
+    BOOL bValue = TRUE;
+    g_pBEManager = (PBACKEND_MANAGER_OBJECT)malloc(sizeof(BACKEND_MANAGER_OBJECT));
+    ASSERT_NE(g_pBEManager, nullptr);
+
+    g_pBEManager->hCellular = (PCELLULARMGR_CELLULAR_DATA)malloc(sizeof(CELLULARMGR_CELLULAR_DATA));
+    ASSERT_NE(g_pBEManager->hCellular , nullptr);
+
+    PCELLULARMGR_CELLULAR_DATA pMyObject = (PCELLULARMGR_CELLULAR_DATA)g_pBEManager->hCellular;
+
+    pMyObject->pstDmlCellular = (PCELLULAR_DML_INFO)malloc(sizeof(CELLULAR_DML_INFO));
+    ASSERT_NE(pMyObject->pstDmlCellular, nullptr);
+
+    PCELLULAR_DML_INFO          pstDmlCellular =  (PCELLULAR_DML_INFO) pMyObject->pstDmlCellular;
+
+    pstDmlCellular->X_RDK_Enable = TRUE;
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_commit(_, _, _))
+        .WillRepeatedly(::testing::Return(0));
+
+    EXPECT_CALL(*g_syscfgMock, syscfg_set_nns_commit(_,_))
+        .WillRepeatedly(::testing::Return(0));
+
+    EXPECT_CALL(*g_CellularAPIMock, cellular_hal_set_modem_operating_configuration(_))
+        .WillOnce(::testing::Return(-1));
+
+    EXPECT_EQ(RETURN_ERROR, CellularMgr_SetModemEnable(bValue));
+
+    free(pMyObject->pstDmlCellular);
+    pMyObject->pstDmlCellular = NULL;
+    free(g_pBEManager->hCellular);
+    g_pBEManager->hCellular = NULL;
+    free(g_pBEManager);
+    g_pBEManager = NULL;
+}
 
 /*
 TEST_F(CellularManagerTestFixture, GetModemControlInterfaceStatus_Success)

@@ -22,6 +22,7 @@ AnscWrapperApiMock * g_anscWrapperApiMock = nullptr;
 TraceMock * g_traceMock = nullptr;
 msgpackMock *g_msgpackMock = nullptr;
 CellularAPIMock *g_CellularAPIMock;
+cjsonMock *g_cjsonMock = nullptr;
 
 CellularManagerTestFixture::CellularManagerTestFixture()
 {
@@ -42,6 +43,7 @@ CellularManagerTestFixture::CellularManagerTestFixture()
     g_traceMock = new ::testing::NiceMock<TraceMock>();
     g_msgpackMock = new msgpackMock;
     g_CellularAPIMock = new CellularAPIMock;
+    g_cjsonMock = new cjsonMock;
 }
 
 CellularManagerTestFixture::~CellularManagerTestFixture()
@@ -63,6 +65,7 @@ CellularManagerTestFixture::~CellularManagerTestFixture()
     delete g_traceMock;
     delete g_msgpackMock;
     delete g_CellularAPIMock;
+    delete g_cjsonMock;
 
     g_SMPThreadMock = nullptr;
     g_psmMock = nullptr;
@@ -81,6 +84,7 @@ CellularManagerTestFixture::~CellularManagerTestFixture()
     g_traceMock = nullptr;
     g_msgpackMock = nullptr;
     g_CellularAPIMock = nullptr;
+    g_cjsonMock = nullptr;
 }
 
 void CellularManagerTestFixture::SetUp()

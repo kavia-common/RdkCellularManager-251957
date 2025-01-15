@@ -155,9 +155,10 @@ Cellular_SetParamBoolValue
         }
 
         //Modem Operating Mode Online/Offline
-        if( RETURN_OK == CellularMgr_SetModemEnable( bValue ) )
+        if( RETURN_OK != CellularMgr_SetModemEnable( bValue ) )
         {
-            pstDmlCellular->X_RDK_Enable = bValue;
+            CcspTraceError(("%s: Failed to set X_RDK_Enable to %d\n", __FUNCTION__, bValue));
+            return FALSE;
         }
 
         return TRUE;

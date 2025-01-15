@@ -508,9 +508,10 @@ rbusError_t Cellular_SetParamBoolValue_rbus(rbusHandle_t handle, rbusProperty_t 
             return RBUS_ERROR_INVALID_INPUT;
         if( val != pstDmlCellular->X_RDK_Enable )
         {
-            if( RETURN_OK == CellularMgr_SetModemEnable( val ) )
+            if( RETURN_OK != CellularMgr_SetModemEnable( val ) )
             {
-                pstDmlCellular->X_RDK_Enable = val;
+                CcspTraceInfo(("%s-%d : Failed to set X_RDK_Enable to %d \n",__FUNCTION__, __LINE__, val));
+                return RBUS_ERROR_BUS_ERROR;
             }
         }
         /*context.userData is this objects data and val is the property's new value*/

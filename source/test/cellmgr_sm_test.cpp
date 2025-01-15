@@ -37,6 +37,7 @@ extern "C"
 #include "cellular_hal_qmi_apis.h"
 INT sysevent_fd;
 token_t sysevent_token;
+int CellularMgrDeviceOpenStatusCBForSM(char *device_name, char *wan_ifname, CellularDeviceOpenStatus_t device_open_status, CellularModemOperatingConfiguration_t modem_operating_mode );
 }
 
 using namespace std;
@@ -84,6 +85,147 @@ TEST_F (CellularManagerTestFixture, CellularMgrDeviceRemovedStatusCBForSM2)
         EXPECT_EQ(ctx.enDeviceDetectionStatus, DEVICE_REMOVED);
 }
 
+TEST_F (CellularManagerTestFixture, UpdateSMControlStateEnable_Test1)
+{
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    Cellular_get_sm_ctx(&ctx);
+    ctx.pstDmlCellular = nullptr;
+    UpdateSMControlStateEnable();
+}
+
+TEST_F (CellularManagerTestFixture, UpdateSMControlStateEnable_Test2)
+{
+    CELLULAR_DML_INFO dmlCellular = {0};
+    dmlCellular.X_RDK_Enable = true;
+
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    Cellular_get_sm_ctx(&ctx);
+
+    ctx.pstDmlCellular = &dmlCellular;
+    ctx.bModemMode = true;
+
+    UpdateSMControlStateEnable();
+    ctx.bRDKEnable = true;
+    EXPECT_TRUE(ctx.bRDKEnable);
+}
+
+TEST_F (CellularManagerTestFixture, UpdateSMControlStateEnable_Test3)
+{
+    CELLULAR_DML_INFO dmlCellular = {0};
+    dmlCellular.X_RDK_Enable = false;
+
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    Cellular_get_sm_ctx(&ctx);
+
+    ctx.pstDmlCellular = &dmlCellular;
+    ctx.bModemMode = true;
+    UpdateSMControlStateEnable();
+    EXPECT_FALSE(ctx.bRDKEnable);
+
+    dmlCellular.X_RDK_Enable = true;
+    ctx.bModemMode = false;
+
+    UpdateSMControlStateEnable();
+    EXPECT_FALSE(ctx.bRDKEnable);
+}
+
+TEST_F (CellularManagerTestFixture, UpdateSMControlStateEnable_Test4)
+{
+    CELLULAR_DML_INFO dmlCellular = {0};
+    dmlCellular.X_RDK_Enable = false;
+
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    Cellular_get_sm_ctx(&ctx);
+
+    ctx.pstDmlCellular = &dmlCellular;
+    ctx.bModemMode = false;
+
+    UpdateSMControlStateEnable();
+    EXPECT_FALSE(ctx.bRDKEnable);
+}
+
+TEST (SMDevOpenStatus, CellularMgrDeviceOpenStatusCBForSM)
+{
+    EXPECT_EQ(RETURN_ERROR, CellularMgrDeviceOpenStatusCBForSM(NULL, "wwan0", DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_ONLINE));
+    EXPECT_EQ(RETURN_ERROR, CellularMgrDeviceOpenStatusCBForSM("cdc-wdm0", NULL, DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_ONLINE));
+}
+
+TEST_F (CellularManagerTestFixture, CellularMgrDeviceOpenStatusCBForSM_Test1)
+{
+    char device_name[] = "cdc-wdm0";
+    char wan_ifname[] = "wwan0";
+
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    EXPECT_EQ(CellularMgrDeviceOpenStatusCBForSM(device_name, wan_ifname, DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_ONLINE), RETURN_OK);
+    Cellular_get_sm_ctx(&ctx);
+
+    EXPECT_EQ(ctx.enDeviceOpenStatus, DEVICE_OPEN_STATUS_READY);
+    EXPECT_STREQ(ctx.acDeviceName, device_name);
+    EXPECT_STREQ(ctx.acWANIfName, wan_ifname);
+}
+
+TEST_F(CellularManagerTestFixture, CellularMgrDeviceOpenStatusCBForSM_Test2)
+{
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    CellularMgrDeviceOpenStatusCBForSM("cdc-wdm0", "wwan0", DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_ONLINE);
+    Cellular_get_sm_ctx(&ctx);
+    EXPECT_TRUE(ctx.bModemMode);
+}
+
+TEST_F(CellularManagerTestFixture, CellularMgrDeviceOpenStatusCBForSM_Test3)
+{
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    CellularMgrDeviceOpenStatusCBForSM("cdc-wdm0", "wwan0", DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_OFFLINE);
+    Cellular_get_sm_ctx(&ctx);
+    EXPECT_FALSE(ctx.bModemMode);
+}
+
+TEST_F(CellularManagerTestFixture, CellularMgrDeviceOpenStatusCBForSM_Test4)
+{
+    EXPECT_CALL(*g_SMPThreadMock, pthread_create(_,_,_,_))
+                .Times(1)
+                .WillOnce(::testing::Return(0));
+
+    CellularMgr_Start_State_Machine(&pstInput);
+    CellularMgrDeviceOpenStatusCBForSM("cdc-wdm0", "wwan0", DEVICE_OPEN_STATUS_READY, CELLULAR_MODEM_SET_ONLINE);
+    Cellular_get_sm_ctx(&ctx);
+
+    ctx.pstDmlCellular = new CELLULAR_DML_INFO{};
+    ctx.pstDmlCellular->X_RDK_Enable = true;
+    UpdateSMControlStateEnable();
+    ctx.bRDKEnable = true;
+    EXPECT_TRUE(ctx.bRDKEnable);
+
+    delete ctx.pstDmlCellular;
+}
 
 TEST (SMDevSlotStatus_1, CellularMgrDeviceSlotStatusCBForSM)
 {

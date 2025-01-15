@@ -32,6 +32,7 @@ public:
         virtual int cellular_hal_profile_create(CellularProfileStruct *, cellular_device_profile_status_api_callback)=0;
         virtual int cellular_hal_start_network(CellularNetworkIPType_t, CellularProfileStruct *, CellularNetworkCBStruct *)=0;
         virtual int cellular_hal_stop_network(CellularNetworkIPType_t)=0;
+        virtual int cellular_hal_init_ContextDefaultProfile(CellularContextInitInputStruct *)=0;
 
 };
 
@@ -53,6 +54,7 @@ public:
         MOCK_METHOD2(cellular_hal_profile_create, int(CellularProfileStruct *, cellular_device_profile_status_api_callback));
         MOCK_METHOD3(cellular_hal_start_network, int(CellularNetworkIPType_t, CellularProfileStruct *, CellularNetworkCBStruct *));
         MOCK_METHOD1(cellular_hal_stop_network, int(CellularNetworkIPType_t));
+        MOCK_METHOD1(cellular_hal_init_ContextDefaultProfile, int(CellularContextInitInputStruct *));
 };
 
 #endif

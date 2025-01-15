@@ -72,5 +72,6 @@ int setBlobVersion(char* subdoc,uint32_t version);
 void webConfigFrameworkInit() ;
 pErr Process_Cellularmgr_WebConfigRequest(void *Data);
 void freeResources_CELL(void *arg);
+int set_cell_conf( celldoc_t* cd );
 
 #endif

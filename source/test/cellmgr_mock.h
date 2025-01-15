@@ -19,6 +19,7 @@
 #include <mocks/mock_ansc_wrapper_api.h>
 #include <mocks/mock_trace.h>
 #include <mocks/mock_msgpack.h>
+#include <mocks/mock_cJSON.h>
 
 class CellularManagerTestFixture : public ::testing::Test {
   protected:
@@ -37,6 +38,7 @@ class CellularManagerTestFixture : public ::testing::Test {
         AnscWrapperApiMock mockedAnscWrapperApi;
         TraceMock mockedTrace;
         msgpackMock mockedMsgpack;
+        cjsonMock mockedcJson;
 
         CellularManagerTestFixture();
         virtual ~CellularManagerTestFixture();

@@ -99,16 +99,12 @@ int set_cell_conf( celldoc_t* cd )
 
         if( pstDmlCellular->X_RDK_Enable != cd->param->cellular_modem_enable )
         {
-          if( RETURN_OK == CellularMgr_SetModemEnable( cd->param->cellular_modem_enable ) )
-          {
-                pstDmlCellular->X_RDK_Enable = cd->param->cellular_modem_enable;
-                CcspTraceInfo(("%s: set_cell_confg doc value : %d and X_RDK_Enable: %d\n",__FUNCTION__,cd->param->cellular_modem_enable,pstDmlCellular->X_RDK_Enable));              
-          }
-          else
+          if( RETURN_OK != CellularMgr_SetModemEnable( cd->param->cellular_modem_enable ) )
           {
                 CcspTraceError(("%s: set_cell_confg failed while applying\n", __FUNCTION__));
                 return BLOB_EXEC_FAILURE;
           }
+          CcspTraceInfo(("%s: set_cell_confg doc value : %d and X_RDK_Enable: %d\n",__FUNCTION__,cd->param->cellular_modem_enable,pstDmlCellular->X_RDK_Enable)); 
         }
         else
         {

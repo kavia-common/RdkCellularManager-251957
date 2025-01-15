@@ -56,6 +56,7 @@ typedef  struct
 {
     CellularPolicySmState_t                   enCurrentSMState;
     unsigned char                             bRDKEnable;
+    unsigned char                             bModemMode;
     CellularDeviceDetectionStatus_t           enDeviceDetectionStatus;
     CellularDeviceOpenStatus_t                enDeviceOpenStatus;
     char                                      acDeviceName[64];
@@ -98,9 +99,7 @@ CellularMgr_Start_State_Machine
 
 CellularPolicySmState_t CellularMgrSMGetCurrentState( void );
 
-void CellularMgrSMSetCellularEnable( unsigned char bRDKEnable );
-
-unsigned char CellularMgrSMGetCellularEnable( void );
+void UpdateSMControlStateEnable( void );
 
 int CellularMgrGetCurrentPDPContextStatusInformation( PCELLULAR_INTERFACE_CONTEXTPROFILE_INFO  pstContextProfileInfo );
 

@@ -75,6 +75,7 @@ extern CellularMGR_rbusSubListSt gRBUSSubListSt;
 extender_stats_t g_extender_stats = {0};
 extern int g_device_mode;
 extern rbusHandle_t gBusHandle;
+extern PBACKEND_MANAGER_OBJECT               g_pBEManager;
 
 /**********************************************************************
                 STRUCTURE AND CONSTANT DEFINITIONS
@@ -344,7 +345,6 @@ ANSC_STATUS DmlCellularInitialize ( ANSC_HANDLE  hDml )
     /*
      * Initialize Interface DML
     */
-#if defined(_SR213_PRODUCT_REQ_)
     /** Cellular Enable param should be persist after reboot use case */
     char acCellularEnable[8] = {0};
 
@@ -354,9 +354,6 @@ ANSC_STATUS DmlCellularInitialize ( ANSC_HANDLE  hDml )
     {
         pstDmlCellular->X_RDK_Enable = TRUE;
     }
-#else
-    pstDmlCellular->X_RDK_Enable = FALSE;
-#endif /** _SR213_PRODUCT_REQ_ */
 
     pstDmlCellular->X_RDK_Status                 = RDK_STATUS_DOWN;
     pstDmlCellular->X_RDK_ControlInterfaceStatus = CONTROL_STATUS_CLOSED;
@@ -1068,23 +1065,29 @@ int CellularMgr_ServingSystemInfo( CELLULAR_INTERFACE_INFO  *pstInterfaceInfo, C
 int CellularMgr_SetModemEnable( BOOLEAN bEnable )
 {
 #ifndef CELLULAR_MGR_LITE
+    PCELLULARMGR_CELLULAR_DATA  pMyObject      =  (PCELLULARMGR_CELLULAR_DATA) g_pBEManager->hCellular;
+    PCELLULAR_DML_INFO          pstDmlCellular =  (PCELLULAR_DML_INFO) pMyObject->pstDmlCellular;
 #if RBUS_BUILD_FLAG_ENABLE
-    BOOLEAN bPrevEnable = CellularMgrSMGetCellularEnable( );
+    BOOLEAN bPrevEnable = pstDmlCellular->X_RDK_Enable;
     CellularMgr_RBUS_Events_Publish_X_RDK_Enable(bPrevEnable, bEnable);
 #endif
 
-    CellularMgrSMSetCellularEnable(bEnable);
-    if( RETURN_OK != cellular_hal_set_modem_operating_configuration( ( TRUE == bEnable ) ?  CELLULAR_MODEM_SET_ONLINE : CELLULAR_MODEM_SET_OFFLINE ))
-    {
-        return RETURN_ERROR;
-    }
-#endif
+    pstDmlCellular->X_RDK_Enable = bEnable;
+
     // allow a dummy syscfg set enable? TODO
     if ((syscfg_set_commit(NULL, "cellularmgr_enable", (bEnable==TRUE)?"true":"false") != 0))
     {
         CcspTraceError(("%s syscfg_set failed  for X_RDK_Enable\n",__FUNCTION__));
         return RETURN_ERROR;
     }
+
+    if( RETURN_OK != cellular_hal_set_modem_operating_configuration( ( TRUE == bEnable ) ?  CELLULAR_MODEM_SET_ONLINE : CELLULAR_MODEM_SET_OFFLINE ))
+    {
+        return RETURN_ERROR;
+    }
+
+    UpdateSMControlStateEnable();
+#endif
     return RETURN_OK;
 }
 

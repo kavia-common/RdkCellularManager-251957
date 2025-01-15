@@ -136,21 +136,17 @@ int CellularMgrDeviceOpenStatusCBForSM(char *device_name, char *wan_ifname, Cell
 #if !defined(_SR213_PRODUCT_REQ_)
     if( CELLULAR_MODEM_SET_ONLINE == modem_operating_mode )
     {
-        PCELLULAR_DML_INFO  pstDmlCellular = gpstCellularPolicyCtrl->pstDmlCellular; 
-
-        CellularMgrSMSetCellularEnable(TRUE);
-        pstDmlCellular->X_RDK_Enable = TRUE;
+        gpstCellularPolicyCtrl->bModemMode = TRUE;
     }
     else
     {
-        PCELLULAR_DML_INFO  pstDmlCellular = gpstCellularPolicyCtrl->pstDmlCellular; 
-
-        CellularMgrSMSetCellularEnable(FALSE);
-        pstDmlCellular->X_RDK_Enable = FALSE;
+        gpstCellularPolicyCtrl->bModemMode = FALSE;
     }
+
+    UpdateSMControlStateEnable();
 #endif /** !_SR213_PRODUCT_REQ_ */
 
-    CcspTraceInfo(("%s - Received Device Open Status - DeviceName[%s] Status[%d] Wwan[%s] IsModemOnline[%d]\n", __FUNCTION__, device_name, device_open_status, wan_ifname, CellularMgrSMGetCellularEnable()));
+    CcspTraceInfo(("%s - Received Device Open Status - DeviceName[%s] Status[%d] Wwan[%s] IsModemOnline[%d]\n", __FUNCTION__, device_name, device_open_status, wan_ifname, gpstCellularPolicyCtrl->bModemMode));
 
     return RETURN_OK;
 }
@@ -856,14 +852,30 @@ CellularPolicySmState_t CellularMgrSMGetCurrentState( void )
     return gpstCellularPolicyCtrl->enCurrentSMState;
 }
 
-void CellularMgrSMSetCellularEnable( unsigned char bRDKEnable )
+void UpdateSMControlStateEnable( void )
 {
-    gpstCellularPolicyCtrl->bRDKEnable = bRDKEnable;
-}
+    if ( NULL == gpstCellularPolicyCtrl)
+    {
+        CcspTraceError (("%s %d: sm controller object is empty\n", __FUNCTION__, __LINE__));
+        return;
+    }
 
-unsigned char CellularMgrSMGetCellularEnable( void )
-{
-    return (gpstCellularPolicyCtrl->bRDKEnable);
+    PCELLULAR_DML_INFO  pstDmlCellular = gpstCellularPolicyCtrl->pstDmlCellular;
+    if ( pstDmlCellular == NULL )
+    {
+        CcspTraceError (("%s %d: pstDmlCellular is empty\n", __FUNCTION__, __LINE__));
+        return;
+    }
+
+    if ( (pstDmlCellular->X_RDK_Enable == TRUE) && (gpstCellularPolicyCtrl->bModemMode == TRUE))
+    {
+          gpstCellularPolicyCtrl->bRDKEnable = TRUE;
+    }
+    else
+    {
+          gpstCellularPolicyCtrl->bRDKEnable = FALSE;
+    }
+    CcspTraceInfo(("%s - Received RDK Enable: [%d], Current Modem Mode: [%d], Updated RDK Enable: [%d]\n", __FUNCTION__, pstDmlCellular->X_RDK_Enable, gpstCellularPolicyCtrl->bModemMode, gpstCellularPolicyCtrl->bRDKEnable));
 }
 
 static CellularPolicySmState_t StateDown( void )
@@ -1179,11 +1191,12 @@ static ANSC_STATUS CellularMgr_ControllerInit( CellularMgrSMInputStruct    *pstI
         gpstCellularPolicyCtrl->enNetworkIPv6PacketServiceStatus   = DEVICE_NETWORK_STATUS_DISCONNECTED;
         gpstCellularPolicyCtrl->bIPv6NetworkStartInProgress        = FALSE;
         gpstCellularPolicyCtrl->bIPv6WaitingForPacketStatus        = FALSE;
+        gpstCellularPolicyCtrl->bModemMode                         = FALSE;
         snprintf(gpstCellularPolicyCtrl->acWANIfName, sizeof(gpstCellularPolicyCtrl->acWANIfName), "%s", CELLULAR_DEFAULT_IFNAME);
         memcpy(&gpstCellularPolicyCtrl->stContextProfile, &pstInput->stContextProfile, sizeof(CellularProfileStruct));
-        gpstCellularPolicyCtrl->bRDKEnable = pstInput->bModemEnable;
         gpstCellularPolicyCtrl->pCmIfData  = pstInput->pCmIfData;
         gpstCellularPolicyCtrl->pstDmlCellular = pstInput->pstDmlCellular;
+        UpdateSMControlStateEnable();
 
         retStatus = ANSC_STATUS_SUCCESS;
     }

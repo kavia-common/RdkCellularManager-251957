@@ -52,10 +52,14 @@ RdkCellularManager_gtest_bin_SOURCES =  ../CellularManager/cellularmgr_sm.c \
                                         ../CellularManager/cellularmgr_bus_utils.c \
                                         ../CellularManager/cellularmgr_cellular_apis.c \
                                         ../TR-181/middle_layer_src/cellularmgr_rbus_events.c \
+                                        ../TR-181/middle_layer_src/cellularmgr_cellular_dml.c \
+                                        ../TR-181/middle_layer_src/cellularmgr_cellular_webconfig_api.c \
                                         cellmgr_sm_test.cpp \
                                         cellmgr_bus_utils_test.cpp \
                                         cellmgr_cellular_apis_test.cpp \
                                         cellmgr_rbus_events_test.cpp \
+                                        cellularmgr_cellulardml.cpp \
+                                        cellularmgr_webconfig_api.cpp \
                                         mocks/cellular_sm_mock.cpp \
                                         mocks/cellular_api_mock.cpp \
                                         mocks/cellular_rbusevent_mock.cpp \
@@ -73,7 +77,8 @@ RdkCellularManager_gtest_bin_LDADD = \
     $(HOME)/usr/local/lib/libmock_base64.la \
     $(HOME)/usr/local/lib/libmock_psm.la \
     $(HOME)/usr/local/lib/libmock_secure_wrapper.la \
-    $(HOME)/usr/local/lib/libmock_ccsp_common.la
+    $(HOME)/usr/local/lib/libmock_ccsp_common.la \
+    $(HOME)/usr/local/lib/libmock_cjson.la
 
 AM_CFLAGS += -fprofile-arcs -ftest-coverage
 AM_CXXFLAGS += -fprofile-arcs -ftest-coverage
