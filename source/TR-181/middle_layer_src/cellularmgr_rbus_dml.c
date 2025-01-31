@@ -373,6 +373,7 @@ pstDmlCellular->X_RDK_Status = CellularMgrSMGetCurrentState( );
     }
     else if(strcmp(context.name, "X_RDK_Vendor") == 0)
     {
+        CellularMgr_GetModemVendor(pstDmlCellular->X_RDK_Vendor);
         rbusProperty_SetString(property, pstDmlCellular->X_RDK_Vendor);
     }
     else if(strcmp(context.name, "X_RDK_ControlInterface") == 0)

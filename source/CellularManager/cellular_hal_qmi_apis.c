@@ -64,6 +64,7 @@ typedef enum {
     MODEM_OPEN_STATE_GET_REVISION,
     MODEM_OPEN_STATE_GET_VERSION,
     MODEM_OPEN_STATE_GET_IMEI,
+    MODEM_OPEN_STATE_GET_MANUFACTURER,
     MODEM_OPEN_STATE_GET_OPERATING_MODE,
     MODEM_OPEN_STATE_WDS_OPEN,
     MODEM_OPEN_STATE_GET_CAPABILITIES,
@@ -230,6 +231,8 @@ typedef struct
     gchar                           FirmwareRevision[128];
     gchar                           FirmwareVersion[128];
     gchar                           SupportedRAT[128];
+    gchar                           MANUFACTURER[128];
+
 
 } ContextDMSInfo;
 
@@ -372,7 +375,9 @@ typedef enum {
     DMS_GET_IDS_VIA_DEVICE_OPEN    = 1,
     DMS_GET_IDS_VIA_DML,
     DMS_GET_ICCID_VIA_DML,
-    DMS_GET_MSISDN_VIA_DML
+    DMS_GET_MSISDN_VIA_DML,
+    DMS_GET_MANUFACTURER_VIA_DEVICE_OPEN,
+    DMS_GET_MANUFACTURER_VIA_DML
 } DMSGetIDsQuerySource_t;
 
 typedef struct {
@@ -1319,6 +1324,107 @@ static void cellular_hal_qmi_get_modem_identification_info( ContextGetIDs *pstCt
     }
 }
 
+static void cellular_hal_qmi_get_modem_vendor (QmiClientDms *client,
+                                                   GAsyncResult *res,
+                                                   gpointer  user_data)
+{
+    const gchar *str = NULL;
+    QmiMessageDmsGetManufacturerOutput *output;
+    GError *error = NULL;
+    ContextDMSInfo *dmsCtx      = NULL;
+    GTask        *task  = NULL;
+    ContextDeviceOpen  *pDeviceOpenCtx  = NULL;
+    ContextGetIDs *pstCtxGetIDs = (ContextGetIDs*)user_data;
+
+    if( NULL != pstCtxGetIDs )
+    {
+        if( DMS_GET_MANUFACTURER_VIA_DEVICE_OPEN == pstCtxGetIDs->enQuerySource )
+        {
+            task  = (GTask *)pstCtxGetIDs->vpPrivateData;
+            QMIContextStructPrivate    *pstQMIContext   = NULL;
+
+            pDeviceOpenCtx  = g_task_get_task_data (task);
+            pstQMIContext   = (QMIContextStructPrivate*)pDeviceOpenCtx->vpPrivateData;
+            dmsCtx          = &(pstQMIContext->dmsCtx);
+        }
+        else if( DMS_GET_MANUFACTURER_VIA_DML == pstCtxGetIDs->enQuerySource )
+        {
+            dmsCtx = (ContextDMSInfo*)pstCtxGetIDs->vpPrivateData;
+        }
+
+        output = qmi_client_dms_get_manufacturer_finish (client, res, &error);
+        if (!output) {
+            CELLULAR_HAL_DBG_PRINT("%s Failed to get modem vendor information: %s\n",__FUNCTION__,error->message);
+            g_error_free (error);
+            goto NEXTSTEP;
+        }
+
+        if (!qmi_message_dms_get_manufacturer_output_get_result (output, &error)) {
+            CELLULAR_HAL_DBG_PRINT("%s Unable to get Modem Vendor: %s\n",__FUNCTION__,error->message);
+            g_error_free (error);
+            qmi_message_dms_get_manufacturer_output_unref (output);
+            goto NEXTSTEP;
+        }
+
+        qmi_message_dms_get_manufacturer_output_get_manufacturer (output, &str, NULL);
+        if( NULL !=  dmsCtx){
+            snprintf(dmsCtx->MANUFACTURER, sizeof(dmsCtx->MANUFACTURER), "%s", str);
+            CELLULAR_HAL_DBG_PRINT("%s MANUFACTURER retrieved: '%s'\n",__FUNCTION__,dmsCtx->MANUFACTURER);
+	}
+
+        qmi_message_dms_get_manufacturer_output_unref (output);
+
+    NEXTSTEP:
+        if( DMS_GET_MANUFACTURER_VIA_DEVICE_OPEN == pstCtxGetIDs->enQuerySource )
+        {
+            pstCtxGetIDs->IsQueryDone = TRUE;
+
+            g_slice_free(ContextGetIDs, pstCtxGetIDs);
+            pstCtxGetIDs  = NULL;
+
+            pDeviceOpenCtx->uiCurrentStep++;
+            cellular_hal_qmi_device_open_step(task);
+        }
+        else if( DMS_GET_MANUFACTURER_VIA_DML == pstCtxGetIDs->enQuerySource )
+        {
+            pstCtxGetIDs->IsQueryDone = TRUE;
+        }
+    }
+
+}
+static void cellular_hal_qmi_get_modem_vendor_information( ContextGetIDs *pstCtxGetIDs )
+{
+    if( DMS_GET_MANUFACTURER_VIA_DEVICE_OPEN == pstCtxGetIDs->enQuerySource )
+    {
+        GTask        *task  = (GTask *)pstCtxGetIDs->vpPrivateData;
+        QMIContextStructPrivate    *pstQMIContext   = NULL;
+        ContextDeviceOpen          *pDeviceOpenCtx  = NULL;
+        ContextDMSInfo             *dmsCtx          = NULL;
+
+        pDeviceOpenCtx  = g_task_get_task_data (task);
+        pstQMIContext   = (QMIContextStructPrivate*)pDeviceOpenCtx->vpPrivateData;
+        dmsCtx          = &(pstQMIContext->dmsCtx);
+
+        qmi_client_dms_get_manufacturer (QMI_CLIENT_DMS(dmsCtx->dmsClient),
+                                NULL,
+                                10,
+                                NULL,
+                                (GAsyncReadyCallback)cellular_hal_qmi_get_modem_vendor,
+                                pstCtxGetIDs);
+    }
+    else if( DMS_GET_MANUFACTURER_VIA_DML == pstCtxGetIDs->enQuerySource )
+    {
+        ContextDMSInfo   *dmsCtx = (ContextDMSInfo*)pstCtxGetIDs->vpPrivateData;
+
+        qmi_client_dms_get_manufacturer (QMI_CLIENT_DMS(dmsCtx->dmsClient),
+                                NULL,
+                                10,
+                                NULL,
+                                (GAsyncReadyCallback)cellular_hal_qmi_get_modem_vendor,
+                                pstCtxGetIDs);
+    }
+}
+
 static void cellular_hal_qmi_client_device_open_dms (QmiDevice *device, GAsyncResult *result, gpointer  user_data)
 {
     GError       *error = NULL;
@@ -1624,6 +1730,19 @@ static void cellular_hal_qmi_device_open_step( GTask *task )
             pstCtxGetIDs->vpPrivateData = (void*)task;
 
             cellular_hal_qmi_get_modem_identification_info( pstCtxGetIDs );
+            return;
+        }
+        case MODEM_OPEN_STATE_GET_MANUFACTURER:
+        {
+            ContextGetIDs *pstCtxGetIDs = NULL;
+            pstCtxGetIDs = (ContextGetIDs*)g_slice_new0 (ContextGetIDs);
+            if( NULL != pstCtxGetIDs){
+                pstCtxGetIDs->enQuerySource = DMS_GET_MANUFACTURER_VIA_DEVICE_OPEN;
+                pstCtxGetIDs->IsQueryDone = FALSE;
+                pstCtxGetIDs->vpPrivateData = (void*)task;
+
+                cellular_hal_qmi_get_modem_vendor_information( pstCtxGetIDs );
+            }
             return;
         }
         case MODEM_OPEN_STATE_GET_OPERATING_MODE:
@@ -2224,6 +2343,67 @@ int cellular_hal_qmi_get_imei_softwareversion( char *imei_sv )
     }
 }
 
+int cellular_hal_qmi_get_manufacturer( char *manufacturer )
+{
+    //Check whether QMI ready or not
+    if( ( NULL != gpstQMIContext ) && \
+        ( NULL != gpstQMIContext->qmiDevice ) && \
+        ( TRUE == qmi_device_is_open( gpstQMIContext->qmiDevice ) ) )
+    {
+        ContextDMSInfo  *dmsCtx = &(gpstQMIContext->dmsCtx);
+
+        if( '\0' != dmsCtx->MANUFACTURER[0] )
+        {
+            memcpy( manufacturer, dmsCtx->MANUFACTURER, strlen(dmsCtx->MANUFACTURER) + 1 );
+            CELLULAR_HAL_DBG_PRINT("%s - MANUFACTURER '%s' Retrived\n", __FUNCTION__,manufacturer);
+        }
+        else
+        {
+            ContextGetIDs *pstCtxGetIDs = NULL;
+            int iLapsedSeconds = 0;
+
+            pstCtxGetIDs = (ContextGetIDs*)g_slice_new0 (ContextGetIDs);
+            if( NULL != pstCtxGetIDs )
+            {
+                pstCtxGetIDs->enQuerySource = DMS_GET_MANUFACTURER_VIA_DML;
+                pstCtxGetIDs->IsQueryDone = FALSE;
+                pstCtxGetIDs->vpPrivateData = (void*)(dmsCtx);
+                cellular_hal_qmi_get_modem_vendor_information( pstCtxGetIDs );
+
+                //Wait here till IDs query
+                while ( 1 )
+                {
+                    if( TRUE == pstCtxGetIDs->IsQueryDone )
+                    {
+                        memcpy(  manufacturer, dmsCtx->MANUFACTURER, strlen(dmsCtx->MANUFACTURER) + 1 );
+                        CELLULAR_HAL_DBG_PRINT("%s - Modem vendor '%s' retrived\n", __FUNCTION__,manufacturer);
+                        break;
+                    }
+                    else if( iLapsedSeconds >= CELLULAR_QMI_GETIDS_VIA_DML_MAX_WAITIME )
+                    {
+                        CELLULAR_HAL_DBG_PRINT("%s - Timeout during IDs Query so sending empty  manufacturer\n",__FUNCTION__);
+                        break;
+                    }
+
+                    sleep(1);
+                    iLapsedSeconds++;
+               }
+
+                //Free Resources
+                g_slice_free(ContextGetIDs, pstCtxGetIDs);
+                pstCtxGetIDs  = NULL;
+            }
+     	}
+
+        return RETURN_OK;
+    }
+    else
+    {
+        CELLULAR_HAL_DBG_PRINT("%s - QMI(%s) not ready so can't get  modem vendor\n", __FUNCTION__, gpstQMIContext->modem_device_name);
+        return RETURN_ERROR;
+    }
+}
+
 static void  cellular_hal_qmi_get_ccid (QmiClientDms *dmsClient,
                                               GAsyncResult *result,
                                               gpointer  user_data)
@@ -2340,6 +2520,7 @@ int cellular_hal_qmi_get_iccid_information( char *iccid )
         return RETURN_ERROR;
     }
 }
+
 
 static void cellular_hal_qmi_get_get_msisdn (QmiClientDms *client,
                                                    GAsyncResult *res,

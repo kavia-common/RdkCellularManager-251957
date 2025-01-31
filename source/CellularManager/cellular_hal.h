@@ -1607,6 +1607,22 @@ int cellular_hal_set_modem_network_detach( void );
 */
 int cellular_hal_get_modem_firmware_version(char *firmware_version);
 
+
+/* cellular_hal_get_modem_vendor function */
+/**
+* @description - This API get the modem vendor information
+*
+* @param[in] None
+* @param[out] manufacturer variable is a character pointer contains modem vendor.
+*                                \n  Example: "Telit".
+*
+* @return The status of the operation
+* @retval RETURN_OK if successful
+* @retval RETURN_ERR if any error is detected
+*
+*/
+int cellular_hal_get_modem_vendor(char *manufacturer);
+
 /* cellular_hal_get_current_plmn_information function */
 /**
 * @description - This API get current plmn information from modem

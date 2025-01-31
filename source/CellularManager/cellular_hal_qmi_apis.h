@@ -78,6 +78,7 @@ int cellular_hal_qmi_monitor_device_registration(cellular_device_registration_st
 int cellular_hal_qmi_profile_operation(QMIHALProfileOperationInputStruct *pstProfileOperationInput);
 int cellular_hal_qmi_get_imei( char *imei );
 int cellular_hal_qmi_get_imei_softwareversion( char *imei_sv );
+int cellular_hal_qmi_get_manufacturer( char *manufacturer );
 int cellular_hal_qmi_get_iccid_information( char *iccid );
 int cellular_hal_qmi_get_msisdn_information ( char *msisdn );
 int cellular_hal_qmi_get_profile_list(CellularProfileStruct **ppstProfileOutput, int *profile_count);

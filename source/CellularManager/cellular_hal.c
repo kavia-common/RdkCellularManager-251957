@@ -399,6 +399,17 @@ int cellular_hal_get_modem_current_iccid ( char *iccid )
     return RETURN_OK; 
 }
 
+int cellular_hal_get_modem_vendor ( char *manufacturer )
+{
+
+#ifdef QMI_SUPPORT
+    //Get Modem vendor
+    cellular_hal_qmi_get_manufacturer( manufacturer );
+#endif
+
+    return RETURN_OK;
+}
+
 int cellular_hal_get_modem_current_msisdn ( char *msisdn )
 {
 

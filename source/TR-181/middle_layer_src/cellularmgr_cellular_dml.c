@@ -304,7 +304,7 @@ Cellular_GetParamStringValue
 
     if( AnscEqualString(ParamName, "X_RDK_Vendor", TRUE))
     {
-        /* collect value */
+        CellularMgr_GetModemVendor(pstDmlCellular->X_RDK_Vendor);
         AnscCopyString(pValue, pstDmlCellular->X_RDK_Vendor);
         return 0;
     }

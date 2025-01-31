@@ -1233,6 +1233,11 @@ int CellularMgr_GetModemCurrentICCID( char *pcICCID )
     return ( cellular_hal_get_modem_current_iccid( pcICCID ) );
 }
 
+int CellularMgr_GetModemVendor( char *pcManufacturer )
+{
+    return ( cellular_hal_get_modem_vendor( pcManufacturer ) );
+}
+
 int CellularMgr_GetNetworkPacketStatisticsInfo( PCELLULAR_INTERFACE_STATS_INFO pstStatsInfo )
 {
     CELLULAR_RDK_STATUS  enRDKStatus = RDK_STATUS_DOWN;

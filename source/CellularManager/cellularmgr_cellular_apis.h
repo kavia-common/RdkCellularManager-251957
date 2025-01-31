@@ -492,6 +492,8 @@ int CellularMgr_GetModemIMEISoftwareVersion( char *pcIMEI_SV );
 
 int CellularMgr_GetModemCurrentICCID( char *pcICCID );
 
+int CellularMgr_GetModemVendor( char *pcManufacturer );
+
 int CellularMgr_GetNetworkPacketStatisticsInfo( PCELLULAR_INTERFACE_STATS_INFO pstStatsInfo );
 
 CELLULAR_CONTROL_INTERFACE_STATUS CellularMgr_GetModemControlInterfaceStatus( void );
