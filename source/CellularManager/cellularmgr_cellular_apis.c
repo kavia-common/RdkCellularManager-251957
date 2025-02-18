@@ -491,6 +491,8 @@ ANSC_STATUS DmlCellularInitialize ( ANSC_HANDLE  hDml )
     pstDmlCellular->pstInterfaceInfo = (PCELLULAR_INTERFACE_INFO)AnscAllocateMemory(sizeof(CELLULAR_INTERFACE_INFO) * pstDmlCellular->ulInterfaceNoEntries);
     if ( pstDmlCellular->pstInterfaceInfo == NULL )
     {
+        AnscFreeMemory(pstDmlCellular);
+        pstDmlCellular = NULL;
         return  ANSC_STATUS_FAILURE;
     }
 
@@ -520,6 +522,16 @@ ANSC_STATUS DmlCellularInitialize ( ANSC_HANDLE  hDml )
         pstInterfaceInfo->pstContextProfileInfo = (PCELLULAR_INTERFACE_CONTEXTPROFILE_INFO)AnscAllocateMemory(sizeof(CELLULAR_INTERFACE_CONTEXTPROFILE_INFO) * pstInterfaceInfo->ulContextProfileNoOfEntries);
         if ( pstInterfaceInfo->pstContextProfileInfo == NULL )
         {
+            // Free previously allocated memory
+            for (int j = 0; j < iLoopCount; j++)
+            {
+                AnscFreeMemory(pstDmlCellular->pstInterfaceInfo[j].pstContextProfileInfo);
+                pstDmlCellular->pstInterfaceInfo[j].pstContextProfileInfo = NULL;
+            }
+            AnscFreeMemory(pstDmlCellular->pstInterfaceInfo);
+            pstDmlCellular->pstInterfaceInfo = NULL;
+            AnscFreeMemory(pstDmlCellular);
+            pstDmlCellular = NULL;
             return  ANSC_STATUS_FAILURE;
         }
 

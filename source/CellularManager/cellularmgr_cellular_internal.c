@@ -183,10 +183,9 @@ ANSC_STATUS CellularMgr_CellularRemove ( ANSC_HANDLE hThisObject )
     PCELLULAR_DML_INFO          pstDmlCellular =  NULL;
 
     /* Remove necessary resource */
-    if (pMyObject != NULL)
+    if (pMyObject == NULL)
     {
-        AnscFreeMemory(pMyObject);
-        pMyObject = NULL;
+        return  returnStatus;
     }
 
     pstDmlCellular = pMyObject->pstDmlCellular;
@@ -206,12 +205,8 @@ ANSC_STATUS CellularMgr_CellularRemove ( ANSC_HANDLE hThisObject )
         AnscFreeMemory(pstDmlCellular);
         pstDmlCellular = NULL;
     }
-
-    if (pMyObject != NULL)
-    {
-        AnscFreeMemory(pMyObject);
-        pMyObject = NULL;
-    }
+    AnscFreeMemory(pMyObject);
+    pMyObject = NULL;
 
     return returnStatus;
 }
