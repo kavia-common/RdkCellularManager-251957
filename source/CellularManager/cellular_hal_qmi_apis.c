@@ -6627,78 +6627,112 @@ static void  cellular_hal_qmi_get_current_settings ( QmiClientWds *wdsClient, gp
 }
 
 static void
-cellular_hal_qmi_get_data_bearer_technology_cb (QmiClientWds *client,
-                                                   GAsyncResult *res,
-						   gpointer  user_data)
+cellular_hal_qmi_get_current_data_bearer_technology_cb (QmiClientWds *client,
+                                                        GAsyncResult *res,
+                                                        gpointer  user_data)
 {
     GError *error = NULL;
     GTask                   *task        = (GTask*)user_data;
-    QmiMessageWdsGetDataBearerTechnologyOutput *output;
-    QmiWdsDataBearerTechnology current;
+    QmiMessageWdsGetCurrentDataBearerTechnologyOutput *output;
+    QmiWdsNetworkType network_type;
+    guint32 rat_mask;
+
     ContextNWStart          *pNWStartCtx   = NULL;
     ContextWDSInfo          *wdsCtx   = NULL;
     QMIContextStructPrivate *pstQMIContext = NULL;
     pNWStartCtx   = g_task_get_task_data (task);
     pstQMIContext = (QMIContextStructPrivate*)pNWStartCtx->vpPrivateData;
-    
+
     wdsCtx         = &(pstQMIContext->wdsCtx);
-    output = qmi_client_wds_get_data_bearer_technology_finish (client, res, &error);
-    if (!output) {
-	CELLULAR_HAL_DBG_PRINT("%s - error: operation failed  %s\n", __FUNCTION__,error->message);
+    output = qmi_client_wds_get_current_data_bearer_technology_finish (client, res, &error);
+    if (!output)
+    {
+        CELLULAR_HAL_DBG_PRINT("%s - error: operation failed  %s\n", __FUNCTION__,error->message);
         g_error_free (error);
-	//End Task
+        //End Task
         pNWStartCtx->uiCurrentStep = WDS_NW_START_END;
         cellular_hal_qmi_start_network_connection_step(task);
         return;
     }
-    if (!qmi_message_wds_get_data_bearer_technology_output_get_result (output, &error)) {
-	CELLULAR_HAL_DBG_PRINT("%s - error: couldn't get data bearer tech %s\n", __FUNCTION__,error->message);
+
+    if (!qmi_message_wds_get_current_data_bearer_technology_output_get_result (output, &error)) 
+    {
+        CELLULAR_HAL_DBG_PRINT("%s - error: couldn't get current data bearer tech %s\n", __FUNCTION__,error->message);
         g_error_free (error);
-        qmi_message_wds_get_data_bearer_technology_output_unref (output);
-	//End Task
+        qmi_message_wds_get_current_data_bearer_technology_output_unref (output);
+        //End Task
         pNWStartCtx->uiCurrentStep = WDS_NW_START_END;
         cellular_hal_qmi_start_network_connection_step(task);
         return;
     }
-    qmi_message_wds_get_data_bearer_technology_output_get_current (
-        output,
-        &current,
-        NULL);
-    switch (current){
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_GSM:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_EDGE:
-           strncpy(wdsCtx->currentRAT,"GSM",sizeof(wdsCtx->currentRAT));
-           break;
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_CDMA20001X:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_EHRPD:
-           strncpy(wdsCtx->currentRAT,"CDMA20001X",sizeof(wdsCtx->currentRAT));
-           break;
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_1xEVDO:
-	case QMI_WDS_DATA_BEARER_TECHNOLOGY_1xEVDO_REVA:
-           strncpy(wdsCtx->currentRAT,"EVDO",sizeof(wdsCtx->currentRAT));
-           break;
-	case QMI_WDS_DATA_BEARER_TECHNOLOGY_UMTS:
-	case QMI_WDS_DATA_BEARER_TECHNOLOGY_HSDPA:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_HSDPA_HSUPDA:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_HSDPAPLUS:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_HSDPAPLUS_HSUPA:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_DCHSDPAPLUS:
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_DCHSDPAPLUS_HSUPA:
-           strncpy(wdsCtx->currentRAT,"UMTS",sizeof(wdsCtx->currentRAT));
-           break;
-        case QMI_WDS_DATA_BEARER_TECHNOLOGY_LTE: 
-           strncpy(wdsCtx->currentRAT,"LTE",sizeof(wdsCtx->currentRAT));
-           break;
-	case QMI_WDS_DATA_BEARER_TECHNOLOGY_UNKNOWN:   
-	default:
-           strncpy(wdsCtx->currentRAT,"UNKNOWN",sizeof(wdsCtx->currentRAT));
+
+    qmi_message_wds_get_current_data_bearer_technology_output_get_current (
+            output,
+            &network_type,
+            &rat_mask,
+            NULL,
+            NULL);
+
+    if (network_type == QMI_WDS_NETWORK_TYPE_3GPP)
+    {
+         switch (rat_mask)
+         {
+              case QMI_WDS_RAT_3GPP_GPRS:
+              case QMI_WDS_RAT_3GPP_EDGE:
+                  strncpy(wdsCtx->currentRAT,"GSM",sizeof(wdsCtx->currentRAT));
+                  break;
+
+              case QMI_WDS_RAT_3GPP_WCDMA:
+              case QMI_WDS_RAT_3GPP_HSDPA:
+              case QMI_WDS_RAT_3GPP_HSUPA:
+              case QMI_WDS_RAT_3GPP_HSDPAPLUS:
+              case QMI_WDS_RAT_3GPP_DCHSDPAPLUS:
+                  strncpy(wdsCtx->currentRAT,"UMTS",sizeof(wdsCtx->currentRAT));
+                  break;
+
+              case QMI_WDS_RAT_3GPP_LTE:
+                  strncpy(wdsCtx->currentRAT,"LTE",sizeof(wdsCtx->currentRAT));
+                  break;
+
+              case QMI_WDS_RAT_3GPP_NULL_BEARER:
+              case QMI_WDS_RAT_3GPP_NONE:
+              default:
+                  strncpy(wdsCtx->currentRAT,"UNKNOWN",sizeof(wdsCtx->currentRAT));
+                  break;
+        }
     }
+    else if (network_type == QMI_WDS_NETWORK_TYPE_3GPP2)
+    {
+         switch (rat_mask)
+         {
+              case QMI_WDS_RAT_3GPP2_CDMA1X:
+                  strncpy(wdsCtx->currentRAT,"CDMA20001X",sizeof(wdsCtx->currentRAT));
+                  break;
+
+              case QMI_WDS_RAT_3GPP2_EVDO_REVA:
+              case QMI_WDS_RAT_3GPP2_EVDO_REV0:
+              case QMI_WDS_RAT_3GPP2_EVDO_REVB:
+                  strncpy(wdsCtx->currentRAT,"EVDO",sizeof(wdsCtx->currentRAT));
+                  break;
+
+              case QMI_WDS_RAT_3GPP2_NONE:
+              case QMI_WDS_RAT_3GPP2_NULL_BEARER:
+              default:
+                  strncpy(wdsCtx->currentRAT,"UNKNOWN",sizeof(wdsCtx->currentRAT));
+                  break;
+        }
+    }
+    else
+    {
+         strncpy(wdsCtx->currentRAT,"UNKNOWN",sizeof(wdsCtx->currentRAT));
+    }
+
     CELLULAR_HAL_DBG_PRINT ("%s Data bearer technology (current): '%s'\n",__FUNCTION__,wdsCtx->currentRAT);
-    qmi_message_wds_get_data_bearer_technology_output_unref (output);
+    qmi_message_wds_get_current_data_bearer_technology_output_unref (output);
+
     pNWStartCtx->uiCurrentStep++;
     cellular_hal_qmi_start_network_connection_step(task);
 }
-
 
 static void cellular_hal_qmi_start_network_cb ( QmiClientWds *wdsClient,
                                                    GAsyncResult *result,
@@ -7041,13 +7075,13 @@ static void cellular_hal_qmi_start_network_connection_step( GTask *task )
 	case WDS_NW_START_GET_DATA_RAT:
 	{
              unsigned char bIsIPv4 = ( CELLULAR_NETWORK_IP_FAMILY_IPV4 == pNWStartCtx->ip_request_type ) ? TRUE : FALSE;
-             qmi_client_wds_get_data_bearer_technology (QMI_CLIENT_WDS(( TRUE == bIsIPv4 ) ?
-                                                        pstQMIContext->wdsCtx.client_ipv4 : pstQMIContext->wdsCtx.client_ipv6),
-                                                        NULL,
-                                                        10,
-                                                        NULL,
-                                                        (GAsyncReadyCallback)cellular_hal_qmi_get_data_bearer_technology_cb,
-                                                        task);
+             qmi_client_wds_get_current_data_bearer_technology (QMI_CLIENT_WDS(( TRUE == bIsIPv4 ) ?
+                                                                pstQMIContext->wdsCtx.client_ipv4 : pstQMIContext->wdsCtx.client_ipv6),
+                                                                NULL,
+                                                                10,
+                                                                NULL,
+                                                                (GAsyncReadyCallback)cellular_hal_qmi_get_current_data_bearer_technology_cb,
+                                                                task);
               return;
 	}
         case WDS_NW_START_END:
