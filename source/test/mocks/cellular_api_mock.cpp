@@ -362,3 +362,12 @@ extern "C" const char* celldoc_strerror( int errnum )
         }
         return g_CellularAPIMock->celldoc_strerror(errnum);
 }
+
+extern "C" int cellular_hal_get_modem_vendor(char *manufacturer)
+{
+        if(!g_CellularAPIMock)
+        {
+                return 0;
+        }
+        return g_CellularAPIMock->cellular_hal_get_modem_vendor(manufacturer);
+}

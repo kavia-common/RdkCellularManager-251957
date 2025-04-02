@@ -60,6 +60,7 @@ public:
         virtual int cellular_hal_set_modem_preferred_radio_technology(char *)=0;
         virtual int cellular_hal_get_modem_current_radio_technology(char *)=0;
         virtual int cellular_hal_init(CellularContextInitInputStruct *) = 0;
+        virtual int cellular_hal_get_modem_vendor(char *) = 0;
 };
 
 class CellularAPIMock: public CellularAPIInterface {
@@ -106,6 +107,7 @@ public:
         MOCK_METHOD1(celldoc_strerror, const char*(int));
         MOCK_METHOD1(Process_Cellularmgr_WebConfigRequest, pErr(void *));
         MOCK_METHOD1(freeResources_CELL, void(void *));
+        MOCK_METHOD1(cellular_hal_get_modem_vendor, int(char *));
 };
 
 #endif
