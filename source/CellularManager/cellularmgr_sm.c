@@ -155,6 +155,10 @@ int CellularMgrDeviceOpenStatusCBForSM(char *device_name, char *wan_ifname, Cell
 #endif /** !_SR213_PRODUCT_REQ_ */
 
     CcspTraceInfo(("%s - Received Device Open Status - DeviceName[%s] Status[%d] Wwan[%s] IsModemOnline[%d]\n", __FUNCTION__, device_name, device_open_status, wan_ifname, gpstCellularPolicyCtrl->bModemMode));
+    if(device_open_status == DEVICE_OPEN_STATUS_READY){
+    v_secure_system("echo 1500 > /sys/class/net/wwan0/qmi/rx_urb_size");
+    CcspTraceInfo(("%s - Received Device Open Status - Set rx_urb_size=1500 completed \n", __FUNCTION__));
+    }
 
     return RETURN_OK;
 }
@@ -294,7 +298,8 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
         }
 
 #ifndef LTE_USB_FEATURE_ENABLED
-       v_secure_system("ifconfig wwan0 %s netmask %s mtu %d up", pstIPStruct->IPAddress,pstIPStruct->SubnetMask,pstIPStruct->MTUSize);
+       v_secure_system("echo %d > /sys/class/net/wwan0/qmi/hard_mtu",pstIPStruct->MTUSize);
+       v_secure_system("ifconfig wwan0 %s netmask %s up", pstIPStruct->IPAddress,pstIPStruct->SubnetMask);
 #endif
         if(sysevent_fd >= 0)
         {
@@ -323,7 +328,8 @@ int CellularMgrIPReadyCBForSM( CellularIPStruct *pstIPStruct, CellularDeviceIPRe
         }
 
 #ifndef LTE_USB_FEATURE_ENABLED
-       v_secure_system("ifconfig wwan0 %s mtu %d up", pstIPStruct->IPAddress,pstIPStruct->MTUSize);
+       v_secure_system("echo %d > /sys/class/net/wwan0/qmi/hard_mtu",pstIPStruct->MTUSize);
+       v_secure_system("ifconfig wwan0 %s up", pstIPStruct->IPAddress);
 #endif
         if(sysevent_fd >= 0)
         {
